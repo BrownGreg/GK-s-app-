@@ -90,6 +90,31 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() +
 const codeAleatoire = () => Math.random().toString(36).slice(2, 8).toUpperCase()
 
 // L'API Push attend la clé VAPID en Uint8Array, pas en base64url brut.
+// navigator.serviceWorker.ready ne se résout jamais s'il n'y a pas de
+// service worker (dev, navigateur privé…) : on borne l'attente.
+async function swPret(delai = 4000) {
+  if (!('serviceWorker' in navigator)) return null
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((resoudre) => setTimeout(() => resoudre(null), delai))
+  ])
+}
+
+// Même clé ? Un abonnement créé avec une ancienne clé VAPID est refusé par
+// le service push (403) : il faut alors se réabonner.
+function memeCle(abonnement, cle) {
+  const actuelle = abonnement.options?.applicationServerKey
+  if (!actuelle) return true // info indisponible (vieux navigateurs) : on fait confiance
+  const a = new Uint8Array(actuelle)
+  return a.length === cle.length && a.every((octet, i) => octet === cle[i])
+}
+
+// Lit le corps JSON d'une erreur renvoyée par une Edge Function.
+async function detailErreurFonction(error) {
+  try { return await error.context?.json?.() } catch { /* corps non-JSON */ }
+  try { return { detail: await error.context?.text?.() } } catch { return null }
+}
+
 function versUint8Array(base64url) {
   const padding = '='.repeat((4 - (base64url.length % 4)) % 4)
   const base64 = (base64url + padding).replace(/-/g, '+').replace(/_/g, '/')
@@ -169,6 +194,7 @@ const localStore = {
   async envoyerNotification() {},
   async demanderAssistant() { throw new Error('assistant_indisponible') },
   async activerNotifications() { throw new Error('notifications_non_disponibles') },
+  async testerNotification() { throw new Error('notifications_non_disponibles') },
   async desactiverNotifications() {},
   async statutNotifications() { return 'indisponible' },
   async lister() {
@@ -597,8 +623,30 @@ const remoteStore = {
   // Best-effort : une notification qui échoue ne doit jamais faire échouer
   // l'action principale (ajout d'envie, commentaire...).
   async envoyerNotification(titre, corps) {
-    try { await supabase.functions.invoke('notifier-partenaire', { body: { titre, corps } }) }
-    catch { /* pas grave */ }
+    try {
+      const { data, error } = await supabase.functions.invoke('notifier-partenaire', { body: { titre, corps } })
+      if (error) console.error('notifier-partenaire a échoué :', error.message, await detailErreurFonction(error))
+      else if (data?.echecs?.length) console.warn('notification non délivrée :', data.echecs)
+    } catch (e) { console.error('notifier-partenaire injoignable :', e) }
+  },
+
+  // Envoie une notification à soi-même et renvoie un diagnostic lisible :
+  // { ok: true } ou { ok: false, cle, detail } (cle = clé i18n).
+  async testerNotification(titre, corps) {
+    const { data, error } = await supabase.functions.invoke('notifier-partenaire', { body: { titre, corps, test: true } })
+    if (error) {
+      const info = await detailErreurFonction(error)
+      if (info?.erreur === 'vapid_manquant') return { ok: false, cle: 'notif_test_vapid_manquant' }
+      if (error.name === 'FunctionsFetchError' || error.name === 'FunctionsRelayError' || error.context?.status === 404) {
+        return { ok: false, cle: 'notif_test_fonction_absente', detail: info?.detail || error.message }
+      }
+      return { ok: false, cle: 'notif_test_erreur_serveur', detail: info?.detail || info?.erreur || error.message }
+    }
+    if (data?.raison === 'aucun_abonnement') return { ok: false, cle: 'notif_test_aucun_abonnement' }
+    if (data?.envoyees > 0) return { ok: true }
+    const echec = data?.echecs?.[0]
+    if (echec?.statut === 403) return { ok: false, cle: 'notif_test_cle_differente', detail: echec.detail }
+    return { ok: false, cle: 'notif_test_refuse', detail: echec ? `${echec.statut ?? ''} ${echec.detail}`.trim() : '' }
   },
 
   async demanderAssistant(messages, langue) {
@@ -615,11 +663,12 @@ const remoteStore = {
   },
 
   async statutNotifications() {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'indisponible'
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'indisponible'
     if (Notification.permission === 'denied') return 'refusee'
-    const registration = await navigator.serviceWorker.ready
+    const registration = await swPret()
+    if (!registration) return 'indisponible'
     const abonnement = await registration.pushManager.getSubscription()
-    return abonnement ? 'active' : 'inactive'
+    return abonnement && Notification.permission === 'granted' ? 'active' : 'inactive'
   },
 
   async activerNotifications() {
@@ -632,26 +681,35 @@ const remoteStore = {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') throw new Error('notifications_refusees')
 
-    const registration = await navigator.serviceWorker.ready
+    const registration = await swPret(8000)
+    if (!registration) throw new Error('notifications_sw_absent')
+    const cle = versUint8Array(import.meta.env.VITE_VAPID_PUBLIC_KEY)
     let abonnement = await registration.pushManager.getSubscription()
+    if (abonnement && !memeCle(abonnement, cle)) {
+      await abonnement.unsubscribe()
+      abonnement = null
+    }
     if (!abonnement) {
-      abonnement = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: versUint8Array(import.meta.env.VITE_VAPID_PUBLIC_KEY)
-      })
+      abonnement = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle })
     }
 
     const { data: { user } } = await supabase.auth.getUser()
     const json = abonnement.toJSON()
-    await supabase.from('push_subscriptions').upsert(
+    // Avant, l'erreur était ignorée : l'interrupteur passait à « activé »
+    // même si rien n'était enregistré (table absente, RLS…).
+    const { error } = await supabase.from('push_subscriptions').upsert(
       { profil_id: user.id, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth },
       { onConflict: 'endpoint' }
     )
+    if (error) {
+      console.error('enregistrement de l’abonnement push échoué :', error)
+      throw new Error('notifications_enregistrement')
+    }
   },
 
   async desactiverNotifications() {
-    const registration = await navigator.serviceWorker.ready
-    const abonnement = await registration.pushManager.getSubscription()
+    const registration = await swPret()
+    const abonnement = await registration?.pushManager.getSubscription()
     if (abonnement) {
       await supabase.from('push_subscriptions').delete().eq('endpoint', abonnement.endpoint)
       await abonnement.unsubscribe()

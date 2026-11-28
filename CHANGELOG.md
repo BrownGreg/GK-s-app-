@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-28 — Humeur retirable, plus de couleurs, notifications diagnosticables
+
+- **Humeur** : toucher l'humeur active la retire ; un bouton « × Retirer mon
+  humeur » fait de même. Plus besoin d'en choisir une autre.
+- **Couleurs** : la palette des humeurs perso passe de 10 à 24 teintes
+  (chaudes, froides, neutres), en plus du sélecteur libre.
+- **Notifications** :
+  - le réglage est toujours visible ; s'il est indisponible, il dit
+    pourquoi (iPhone : installer l'app sur l'écran d'accueil ; bloquées :
+    les autoriser dans les réglages) ;
+  - l'enregistrement de l'abonnement vérifie maintenant l'erreur (avant,
+    l'interrupteur passait à « activé » même si rien n'était enregistré) ;
+  - un abonnement créé avec une ancienne clé VAPID est renouvelé ;
+  - nouveau bouton « Envoyer une notification test » (s'envoie à soi-même)
+    qui affiche la cause exacte d'un échec : fonction non déployée, secrets
+    VAPID absents, clés différentes, aucun appareil abonné… ;
+  - `notifier-partenaire` renvoie le détail de chaque envoi et ne plante
+    plus au démarrage si un secret manque.
+
+À faire : redéployer la fonction (`npx supabase functions deploy
+notifier-partenaire`).
+
 ## 2026-11-18 — Mot de passe depuis le Profil, édition des envies, vraie wishlist
 
 - **Mot de passe** : dans Profil → Réglages, « Mot de passe · Créer / modifier ».

@@ -8,9 +8,21 @@ import { Switch } from '../components/ui'
 import { compterAOuvrir } from '../lib/capsulesLogic'
 
 const PALETTE_COULEURS = [
-  '#C89B3C', '#E2574C', '#2E7D6F', '#6B7AA1', '#8B5D8F',
-  '#C17A4E', '#4A7FC1', '#D66FA0', '#5BAF7A', '#B5533C'
+  // chauds
+  '#C89B3C', '#E8B931', '#F08A24', '#C17A4E', '#B5533C', '#E2574C', '#C2185B', '#D66FA0', '#F4A7B9',
+  // froids
+  '#8B5D8F', '#7E57C2', '#5C6BC0', '#6B7AA1', '#4A7FC1', '#29A3D6', '#26A69A', '#2E7D6F', '#5BAF7A', '#9CCC65',
+  // neutres
+  '#8D6E63', '#A1887F', '#78909C', '#455A64', '#2B2B2B'
 ]
+
+// iPhone/iPad : le push n'existe que dans l'app installée sur l'écran d'accueil.
+function iosNonInstalle() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const installe = window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches
+  return ios && !installe
+}
 
 function formaterDateCourte(date, langue) {
   const locale = langue === 'fr' ? 'fr-FR' : 'en-US'
@@ -158,6 +170,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
   const [statutNotif, setStatutNotif] = useState('indisponible')
   const [erreurNotif, setErreurNotif] = useState('')
+  const [testNotif, setTestNotif] = useState(null) // null | 'envoi' | { ok, cle, detail }
+  const [bascNotifEnCours, setBascNotifEnCours] = useState(false)
 
   const [messageJour, setMessageJour] = useState(profil.message_jour || '')
   const [signeEnvoye, setSigneEnvoye] = useState(false)
@@ -222,7 +236,10 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
   }
 
   const basculerNotifications = async () => {
+    if (bascNotifEnCours) return
     setErreurNotif('')
+    setTestNotif(null)
+    setBascNotifEnCours(true)
     try {
       if (statutNotif === 'active') {
         await store.desactiverNotifications()
@@ -233,8 +250,25 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
       }
     } catch (err) {
       setErreurNotif(t(err.message) || t('notifications_erreur'))
+      store.statutNotifications().then(setStatutNotif)
+    } finally {
+      setBascNotifEnCours(false)
     }
   }
+
+  const testerNotification = async () => {
+    setTestNotif('envoi')
+    try {
+      setTestNotif(await store.testerNotification(t('notif_test_titre'), t('notif_test_corps')))
+    } catch (err) {
+      setTestNotif({ ok: false, cle: 'notif_test_erreur_serveur', detail: String(err?.message || err) })
+    }
+  }
+
+  const descriptionNotif =
+    statutNotif === 'indisponible' ? (iosNonInstalle() ? t('notifications_ios_installer') : t('notifications_indisponibles_appareil'))
+      : statutNotif === 'refusee' ? t('notifications_refusees_aide')
+        : partenaire ? t('notifications_description', { prenom: partenaire.prenom }) : ''
 
   const copierCode = async () => {
     try {
@@ -271,6 +305,9 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
       setErreur(t('erreur_generique'))
     }
   }
+
+  // Toucher l'humeur déjà active la retire, sans devoir en choisir une autre.
+  const choisirHumeur = (id) => onHumeur(id === monHumeurId ? null : id, null)
 
   const choisirImageHumeur = (image) => {
     setSelecteurImageOuvert(false)
@@ -370,7 +407,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
             <button
               key={h.id}
               className={`humeur-carte${h.id === monHumeurId ? ' on' : ''}`}
-              onClick={() => onHumeur(h.id, null)}
+              aria-pressed={h.id === monHumeurId}
+              onClick={() => choisirHumeur(h.id)}
             >
               <span className="humeur-carte__dot" style={{ background: h.couleur }} />
               {t(h.labelKey)}
@@ -380,7 +418,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
             <div key={h.id} className="humeur-carte-perso">
               <button
                 className={`humeur-carte${h.id === monHumeurId ? ' on' : ''}`}
-                onClick={() => onHumeur(h.id, null)}
+                aria-pressed={h.id === monHumeurId}
+                onClick={() => choisirHumeur(h.id)}
               >
                 <span className="humeur-carte__dot" style={{ background: h.couleur }} />
                 {h.label}
@@ -419,6 +458,12 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
           )
         )}
 
+        {monHumeurId && (
+          <button className="humeur-retirer" onClick={() => onHumeur(null, null)}>
+            × {t('humeur_retirer')}
+          </button>
+        )}
+
         {isRemote && partenaire && (
           <>
             <h3 className="profil-section__titre">{t('message_jour_titre')}</h3>
@@ -448,19 +493,34 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
         <h3 className="profil-section__titre">{t('reglages_titre')}</h3>
 
-        {isRemote && partenaire && statutNotif !== 'indisponible' && (
-          <div className="reglage-ligne">
-            <div>
-              <p className="reglage-ligne__label">{t('notifications_titre')}</p>
-              <p className="reglage-ligne__desc">{t('notifications_description', { prenom: partenaire.prenom })}</p>
+        {isRemote && (
+          <div className="reglage-ligne reglage-ligne--bloc">
+            <div className="reglage-ligne__haut">
+              <div>
+                <p className="reglage-ligne__label">{t('notifications_titre')}</p>
+                {descriptionNotif && <p className="reglage-ligne__desc">{descriptionNotif}</p>}
+              </div>
+              <Switch
+                actif={statutNotif === 'active'}
+                onChange={basculerNotifications}
+                label={t('notifications_titre')}
+                taille="normal"
+                disabled={statutNotif === 'refusee' || statutNotif === 'indisponible' || bascNotifEnCours}
+              />
             </div>
-            <Switch
-              actif={statutNotif === 'active'}
-              onChange={basculerNotifications}
-              label={t('notifications_titre')}
-              taille="normal"
-              disabled={statutNotif === 'refusee'}
-            />
+            {statutNotif === 'active' && (
+              <>
+                <button className="btn--contour-petit notif-test" onClick={testerNotification} disabled={testNotif === 'envoi'}>
+                  {testNotif === 'envoi' ? '…' : t('notif_test_bouton')}
+                </button>
+                {testNotif && testNotif !== 'envoi' && (
+                  <p className={`notif-test__resultat${testNotif.ok ? ' ok' : ''}`}>
+                    {testNotif.ok ? `✓ ${t('notif_test_ok')}` : t(testNotif.cle)}
+                    {!testNotif.ok && testNotif.detail && <small>{testNotif.detail}</small>}
+                  </p>
+                )}
+              </>
+            )}
           </div>
         )}
         {erreurNotif && <p className="erreur-texte">{erreurNotif}</p>}
