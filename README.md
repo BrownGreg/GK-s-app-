@@ -69,8 +69,9 @@ l'assistant sorties (`assistant-sorties`).
    Les clés VAPID se génèrent avec `npx web-push generate-vapid-keys`.
 
 Pour chercher un GIF à associer à l'humeur du jour (facultatif), ajouter
-`VITE_GIPHY_API_KEY` à `.env` (et aux variables d'environnement de l'hébergeur) —
-clé gratuite sur [dev.giphy.com](https://dev.giphy.com).
+`VITE_KLIPY_API_KEY` (clé gratuite sur [partner.klipy.com](https://partner.klipy.com))
+et/ou `VITE_GIPHY_API_KEY` ([dev.giphy.com](https://dev.giphy.com)) à `.env` et aux
+variables d'environnement de l'hébergeur. Avec les deux, un choix KLIPY / Giphy apparaît.
 
 ## Mettre en ligne et installer sur les téléphones
 

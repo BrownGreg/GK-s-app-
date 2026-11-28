@@ -2071,3 +2071,6 @@ input.palette__perso {
   font-size: 13.5px;
   cursor: pointer;
 }
+
+.gif-fournisseurs { margin-bottom: 12px; }
+.gif-credit { margin: 8px 0 0; text-align: center; font-size: 11px; color: var(--ink-soft); }

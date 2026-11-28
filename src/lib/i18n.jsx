@@ -44,6 +44,8 @@ const TEXTES = {
     gif_rechercher_placeholder: 'Chercher un GIF…',
     gif_non_configure: 'La recherche de GIF n’est pas encore configurée.',
     gif_aucun_resultat: 'Aucun GIF trouvé.',
+    gif_fournisseur_aria: 'Fournisseur de GIF',
+    gif_via: 'GIF via {fournisseur}',
 
     reglages_titre: 'Réglages',
     notifications_description: 'Quand {prenom} partage son humeur ou écrit',
@@ -572,6 +574,8 @@ const TEXTES = {
     gif_rechercher_placeholder: 'Search a GIF…',
     gif_non_configure: 'GIF search isn’t configured yet.',
     gif_aucun_resultat: 'No GIF found.',
+    gif_fournisseur_aria: 'GIF provider',
+    gif_via: 'GIFs via {fournisseur}',
 
     reglages_titre: 'Settings',
     notifications_description: 'When {prenom} shares a mood or writes',
