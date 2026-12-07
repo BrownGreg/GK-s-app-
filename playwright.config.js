@@ -11,7 +11,10 @@ export default defineConfig({
     ...devices['iPhone 13'],
     browserName: 'chromium',
     locale: 'fr-FR',
-    trace: 'retain-on-failure'
+    trace: 'retain-on-failure',
+    // Caméra simulée par Chromium (ACCEPTANCE §2), sans invite de permission.
+    permissions: ['camera'],
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }
   },
   webServer: {
     command: 'npx vite --port 5199 --strictPort',

@@ -2343,3 +2343,182 @@ input.palette__perso {
 .feuille-rien__texte { color: var(--ink-soft); margin: 0 0 18px; }
 .feuille-rien .btn--gold { color: var(--ink); } /* encre sur or : contraste AA */
 .btn--contour { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(14, 26, 46, 0.25); }
+
+/* ---------- Moments : feuille Source et caméra ---------- */
+
+.feuille-source__sous-titre { color: var(--ink-soft); margin: 0 0 14px; font-size: 14px; }
+.feuille-source__lignes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.feuille-source__ligne {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--cream-50);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+}
+.feuille-source__ligne:disabled { opacity: 0.6; }
+.feuille-source__ligne:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
+.feuille-source__icone {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: rgba(14, 26, 46, 0.07);
+  color: var(--gold-dark);
+  display: grid;
+  place-items: center;
+}
+.feuille-source__textes { display: flex; flex-direction: column; gap: 2px; }
+.feuille-source__titre { font-size: 16px; font-weight: 500; }
+.feuille-source__sous { font-size: 13px; color: var(--ink-soft); }
+
+.camera {
+  position: fixed;
+  inset: 0;
+  z-index: 70; /* au-dessus de la barre d'onglets et du Profil */
+  background: var(--navy-900);
+  color: var(--cream);
+  overflow: hidden;
+}
+.camera__viseur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #1B2638; }
+.camera__viseur--miroir { transform: scaleX(-1); } /* viseur seulement : la photo n'est pas inversée */
+.camera__degrade { position: absolute; left: 0; right: 0; pointer-events: none; }
+.camera__degrade--haut { top: 0; height: 190px; background: linear-gradient(rgba(5, 10, 20, 0.75), rgba(5, 10, 20, 0)); }
+.camera__degrade--bas { bottom: 0; height: 300px; background: linear-gradient(rgba(5, 10, 20, 0), rgba(5, 10, 20, 0.82)); }
+.camera__eclair { position: absolute; inset: 0; background: #fff; opacity: 0.85; pointer-events: none; }
+
+.camera__haut {
+  position: absolute;
+  top: calc(var(--safe-top) + 12px);
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.camera__rond {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: 0;
+  background: rgba(11, 22, 40, 0.55);
+  color: var(--cream);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+.camera__rond--vide { background: transparent; }
+.camera__rond--transparent { background: transparent; }
+.camera__pastille { font-size: 13px; background: rgba(11, 22, 40, 0.55); border-radius: 14px; padding: 6px 12px; }
+
+.camera__lot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--safe-bottom) + 150px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.camera__vignettes { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.camera__vignettes img { width: 40px; height: 52px; border-radius: 8px; object-fit: cover; }
+.camera__suivant {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.camera__bas {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: calc(var(--safe-bottom) + 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.camera__galerie {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(244, 239, 230, 0.7);
+  background: rgba(11, 22, 40, 0.55);
+  color: var(--cream);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+.camera__galerie img { width: 100%; height: 100%; object-fit: cover; }
+.camera__declencheur {
+  width: 80px;
+  height: 80px;
+  border-radius: 40px;
+  border: 4px solid var(--cream);
+  background: transparent;
+  padding: 5px;
+}
+.camera__declencheur span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--cream); }
+.camera__declencheur:active span { transform: scale(0.92); }
+.camera__declencheur:disabled { opacity: 0.5; }
+.camera__basculer { width: 48px; height: 48px; border-radius: 24px; padding: 0; }
+.camera button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.camera__toast {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: calc(var(--safe-top) + 70px);
+  background: var(--navy-700);
+  border: 1px solid rgba(200, 155, 60, 0.4);
+  border-radius: 14px;
+  padding: 12px 16px;
+  font-size: 14px;
+  z-index: 2;
+}
+.sheet-backdrop--camera { position: fixed; z-index: 75; }
+.btn--danger { background: var(--danger); color: #fff; }
+
+.camera--erreur { display: flex; flex-direction: column; }
+.camera-erreur__corps {
+  flex: 1;
+  padding: calc(var(--safe-top) + 120px) 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.camera-erreur__icone {
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
+  background: var(--navy-700);
+  color: var(--gold);
+  display: grid;
+  place-items: center;
+}
+.camera-erreur__corps h1 { font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.1; margin: 0; }
+.camera-erreur__corps p { font-size: 15px; line-height: 1.5; margin: 0; color: var(--cream-dim); }
+.camera-erreur__aide { background: var(--navy-700); border-radius: 16px; padding: 14px 16px; color: var(--cream) !important; }
+.camera-erreur__actions { padding: 0 24px calc(var(--safe-bottom) + 32px); display: flex; flex-direction: column; gap: 10px; }
+.camera-erreur__actions .btn { margin: 0; }
+.camera-erreur__principal { color: var(--ink); }
+.btn--contour-clair { background: transparent; color: var(--cream); box-shadow: inset 0 0 0 1px rgba(244, 239, 230, 0.4); }

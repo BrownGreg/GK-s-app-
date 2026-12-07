@@ -24,6 +24,10 @@ import { useStories } from './lib/useStories'
 import { storiesRepo } from './lib/storiesRepo'
 import { useSigne } from './lib/useSigne'
 import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
+import { FeuilleSource } from './components/FeuilleSource'
+import { placesRestantes, preparerFichier } from './lib/preparerImage'
+// La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
+const CameraMoments = lazy(() => import('./components/CameraMoments'))
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -166,9 +170,25 @@ export default function App() {
   })
   const signe = useSigne(profil, t)
   const [rienOuvert, setRienOuvert] = useState(false)
-  // Feuille Source (étape 4) et visionneuse (étape 6) : branchées plus tard.
-  const ouvrirSource = useCallback(() => {}, [])
+  const [capture, setCapture] = useState(null) // null | 'source' | 'camera'
+  // Lot préparé, en mémoire jusqu'à l'aperçu (étape 5) ; null = aucun.
+  const [lotMoments, setLotMoments] = useState(null)
+  const ouvrirSource = useCallback(() => setCapture('source'), [])
+  // Visionneuse : étape 6.
   const voirStory = null
+
+  // Galerie ou appareil photo natif : préparation, puis aperçu.
+  const preparerLot = async (fichiers) => {
+    setCapture(null)
+    const actifs = moments.maStory.length
+    const dispo = placesRestantes({ dansLeLot: 0, actifs })
+    if (fichiers.length > dispo) signaler(dispo < 10 ? t('moments.limit.active') : t('moments.limit.batch'))
+    const lot = []
+    for (const f of fichiers.slice(0, dispo)) {
+      try { lot.push(await preparerFichier(f)) } catch { signaler(t('moments.error.unreadable')) }
+    }
+    if (lot.length) setLotMoments(lot)
+  }
 
   function signaler(texte) {
     setMessage(texte)
@@ -692,6 +712,26 @@ export default function App() {
           onFermer={() => setCalendrierOuvert(null)}
           onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
         />
+      )}
+
+      {capture === 'source' && (
+        <FeuilleSource
+          partenaire={partenaireMoments}
+          onCamera={() => setCapture('camera')}
+          onFichiers={preparerLot}
+          onFermer={() => setCapture(null)}
+        />
+      )}
+
+      {capture === 'camera' && (
+        <Suspense fallback={null}>
+          <CameraMoments
+            partenaire={partenaireMoments}
+            actifs={moments.maStory.length}
+            onSuivant={(lot) => { setCapture(null); if (lot.length) setLotMoments(lot) }}
+            onFermer={() => setCapture(null)}
+          />
+        </Suspense>
       )}
 
       {rienOuvert && partenaireMoments && (
