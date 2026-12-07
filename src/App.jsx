@@ -23,15 +23,26 @@ import { useStories } from './lib/useStories'
 import { storiesRepo, transportEnvoi } from './lib/storiesRepo'
 import { creerFileEnvoi } from './lib/fileEnvoi'
 import { indexPremierNonVu } from './lib/storiesLogic'
-import { BandeauEnvoi } from './components/BandeauEnvoi'
 import { useSigne } from './lib/useSigne'
 import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
-import { FeuilleSource } from './components/FeuilleSource'
-import { placesRestantes, preparerFichier } from './lib/preparerImage'
 // La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
 const CameraMoments = lazy(() => import('./components/CameraMoments'))
 const ApercuMoments = lazy(() => import('./components/ApercuMoments'))
 const StoryViewer = lazy(() => import('./components/StoryViewer'))
+// Moments : ce qui ne sert qu'après un geste (« + », un envoi) est chargé à la
+// demande, pour tenir le budget de l'onglet initial (ACCEPTANCE §7).
+// Ils sont préchargés au repos : partager doit marcher hors ligne, même
+// sans service worker (premier lancement, Safari non installé).
+const chargerSource = () => import('./components/FeuilleSource')
+const chargerBandeau = () => import('./components/BandeauEnvoi')
+const chargerPreparation = () => import('./lib/preparerImage')
+const FeuilleSource = lazy(() => chargerSource().then((m) => ({ default: m.FeuilleSource })))
+const BandeauEnvoi = lazy(() => chargerBandeau().then((m) => ({ default: m.BandeauEnvoi })))
+function prechargerMoments() {
+  const go = () => Promise.all([chargerSource(), chargerBandeau(), chargerPreparation()]).catch(() => {})
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 3000 })
+  else setTimeout(go, 1500)
+}
 // Calendrier (et archive des Moments) : chargé à l'ouverture.
 const PanneauCalendrier = lazy(() => import('./components/Calendrier').then((m) => ({ default: m.PanneauCalendrier })))
 
@@ -240,6 +251,8 @@ export default function App() {
     if (lienMoments === profil.id || lienMoments === partenaireMoments?.id) voirStory(lienMoments)
   }, [lienMoments, moments.charge, profil, partenaireMoments]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { if (profil?.id) prechargerMoments() }, [profil?.id])
+
   // Langue de l'app enregistrée au profil : story-notify écrit dans celle-ci.
   useEffect(() => {
     if (isRemote && profil?.id) store.majLangue(langue).catch(() => {})
@@ -248,6 +261,7 @@ export default function App() {
   // Galerie ou appareil photo natif : préparation, puis aperçu.
   const preparerLot = async (fichiers) => {
     setCapture(null)
+    const { placesRestantes, preparerFichier } = await chargerPreparation()
     const actifs = moments.maStory.length
     const dispo = placesRestantes({ dansLeLot: 0, actifs })
     if (fichiers.length > dispo) signaler(dispo < 10 ? t('moments.limit.active') : t('moments.limit.batch'))
@@ -805,12 +819,14 @@ export default function App() {
       )}
 
       {capture === 'source' && (
-        <FeuilleSource
-          partenaire={partenaireMoments}
-          onCamera={() => setCapture('camera')}
-          onFichiers={preparerLot}
-          onFermer={() => setCapture(null)}
-        />
+        <Suspense fallback={null}>
+          <FeuilleSource
+            partenaire={partenaireMoments}
+            onCamera={() => setCapture('camera')}
+            onFichiers={preparerLot}
+            onFermer={() => setCapture(null)}
+          />
+        </Suspense>
       )}
 
       {capture === 'camera' && (
@@ -869,17 +885,19 @@ export default function App() {
       )}
 
       {lotAffiche && !lotMoments && capture !== 'camera' && (
-        <BandeauEnvoi
-          key={lotAffiche.batchId + lotAffiche.statut}
-          lot={lotAffiche}
-          partenaire={partenaireMoments}
-          miniature={miniaturesLots.current.get(lotAffiche.batchId)}
-          onAnnuler={() => fileEnvoi.annuler(lotAffiche.batchId)}
-          onReessayer={() => fileEnvoi.relancer()}
-          onVoir={() => rouvrirLotEnEchec(lotAffiche.batchId)}
-          onVoirStory={actionsMoments.onVoirMoi}
-          onFermer={() => fileEnvoi.oublierSucces(lotAffiche.batchId)}
-        />
+        <Suspense fallback={null}>
+          <BandeauEnvoi
+            key={lotAffiche.batchId + lotAffiche.statut}
+            lot={lotAffiche}
+            partenaire={partenaireMoments}
+            miniature={miniaturesLots.current.get(lotAffiche.batchId)}
+            onAnnuler={() => fileEnvoi.annuler(lotAffiche.batchId)}
+            onReessayer={() => fileEnvoi.relancer()}
+            onVoir={() => rouvrirLotEnEchec(lotAffiche.batchId)}
+            onVoirStory={actionsMoments.onVoirMoi}
+            onFermer={() => fileEnvoi.oublierSucces(lotAffiche.batchId)}
+          />
+        </Suspense>
       )}
 
       {rienOuvert && partenaireMoments && (

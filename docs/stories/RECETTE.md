@@ -78,5 +78,5 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
   - bandeaux ;
   - visionneuse ;
   - calendrier.
-- Bundle : l'onglet initial grossit de 14,8 Ko gzip, pour une limite de 15 Ko. La visionneuse, la caméra, l'aperçu et le calendrier se chargent à la demande.
+- Bundle : l’onglet initial grossit de 13,1 Ko gzip, pour une limite de 15 Ko. La visionneuse, la caméra, l'aperçu, le calendrier, la feuille Source, le bandeau d'envoi et la préparation d'image se chargent à la demande (les trois derniers sont préchargés au repos, pour partager hors ligne).
 - Contre Supabase local : la file d'actions hors ligne est rejouée au retour du réseau, et les URL signées sont servies en CORS (condition pour la mise en cache des photos).
