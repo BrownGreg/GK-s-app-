@@ -8,7 +8,7 @@ import { BottomSheet as Panneau } from './BottomSheet'
 /* Fiche d'une envie : elle devient la fiche souvenir une fois faite.   */
 /* ------------------------------------------------------------------ */
 
-export function FicheEnvie({ item, profil, partenaire, onFermer, onModifier, onEditer, onSupprimer, onAjouterPhoto, onSupprimerPhoto }) {
+export function FicheEnvie({ item, profil, partenaire, onFermer, onModifier, onEditer, onSupprimer, onAjouterPhoto, onPhotosAjoutees, onSupprimerPhoto }) {
   const { t, langue } = useLangue()
   const [envoiPhoto, setEnvoiPhoto] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -30,15 +30,18 @@ export function FicheEnvie({ item, profil, partenaire, onFermer, onModifier, onE
     setEnvoiPhoto(true)
     // Envoi une photo à la fois : chaque envoi relit puis réécrit la liste
     // complète côté store, un envoi en parallèle ferait perdre des photos.
+    let envoyees = 0
     for (const fichier of fichiers) {
       try {
         const compressee = await compresserImage(fichier)
         await onAjouterPhoto(item.id, compressee)
+        envoyees += 1
       } catch (err) {
         setErreur(t(err.message) || t('photo_erreur'))
       }
     }
     setEnvoiPhoto(false)
+    onPhotosAjoutees?.(item.id, envoyees)
   }
 
   const basculerLike = (url) => {

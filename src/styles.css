@@ -1494,17 +1494,21 @@ input, textarea, select { font-family: inherit; font-size: 16px; }
   top: 50%;
   right: 6px;
   transform: translateY(-50%);
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  opacity: 0.45;
+  /* Le bouton est à côté de la carte, pas dedans : sans couleur explicite
+     il héritait du crème de la page, invisible sur la carte crème. */
+  background: rgba(14, 26, 46, 0.08);
+  color: var(--ink);
   font-size: 18px;
   line-height: 1;
+  cursor: pointer;
 }
-.humeur-carte-perso .humeur-carte.on + .humeur-carte__supprimer { color: var(--cream); }
-.humeur-carte__supprimer:hover { opacity: 0.9; }
+.humeur-carte-perso .humeur-carte.on + .humeur-carte__supprimer { background: rgba(244, 239, 230, 0.16); color: var(--cream); }
+.humeur-carte__supprimer:hover { background: rgba(163, 58, 42, 0.14); color: var(--danger); }
 .humeur-carte--ajouter {
   background: transparent;
   border: 1px dashed rgba(245, 240, 230, 0.3);
@@ -2074,3 +2078,138 @@ input.palette__perso {
 
 .gif-fournisseurs { margin-bottom: 12px; }
 .gif-credit { margin: 8px 0 0; text-align: center; font-size: 11px; color: var(--ink-soft); }
+
+/* ---------- Message du jour : réactions et historique ---------- */
+
+/* Calendrier ouvert depuis le Profil : il doit passer devant l'écran Profil (z-index 55). */
+.sheet-backdrop--au-dessus { position: fixed; z-index: 57; }
+
+.lien-discret { background: none; color: var(--ink-onnavy); font-size: 13px; padding: 4px 0; }
+.lien-discret:hover { color: var(--gold); }
+
+.message-reagir { margin-bottom: 14px; }
+.message-reagir .message-bulle { margin-bottom: 0; }
+.message-bulle p { position: relative; }
+.message-bulle p.message-bulle__texte { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.message-bulle__reactions {
+  position: absolute;
+  right: -6px;
+  bottom: -12px;
+  background: var(--cream-50);
+  border: 2px solid var(--navy-900);
+  border-radius: var(--r-pill);
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: 1px;
+}
+.message-bulle__coeur-anime {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  pointer-events: none;
+  animation: coeur-pop 700ms ease-out forwards;
+}
+@keyframes coeur-pop {
+  0% { transform: scale(0.3); opacity: 0; }
+  30% { transform: scale(1.15); opacity: 1; }
+  70% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-bulle__coeur-anime { animation-duration: 1ms; }
+}
+
+.reactions-barre { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 16px 0 0 36px; }
+.reactions-barre__coeur, .reactions-barre__plus {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: rgba(244, 239, 230, 0.08);
+  border: 1px solid rgba(244, 239, 230, 0.16);
+  color: var(--cream);
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+}
+.reactions-barre__coeur { font-size: 17px; }
+.reactions-barre__coeur.on, .reactions-barre__plus.on { border-color: var(--gold); background: rgba(212, 174, 92, 0.16); }
+.reactions-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: 100%;
+  background: var(--cream);
+  border-radius: 18px;
+  padding: 4px 6px;
+}
+.reactions-choix button {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: none;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  transition: transform 120ms ease;
+}
+.reactions-choix button:active { transform: scale(1.25); }
+.reactions-choix button.on { background: var(--gold-tint); }
+
+.message-saisie__envoyer.actif { background: var(--gold-soft); }
+.message-saisie__envoyer:disabled { opacity: 0.6; }
+.message-saisie__reaction { margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+/* Calendrier */
+.calendrier__message {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-soft);
+}
+.calendrier__grille button.choisi .calendrier__message { background: var(--gold); }
+.calendrier__sous-titre {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 4px 0 8px;
+}
+.calendrier__messages { margin-bottom: 4px; }
+
+.message-historique {
+  background: var(--cream-50);
+  border: 1px solid var(--sand-200);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+.message-historique__entete { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.message-historique__entete .message-bulle__avatar { width: 22px; height: 22px; font-size: 10px; }
+.message-historique__entete .meta { margin-left: auto !important; }
+.message-historique__texte { margin: 6px 0 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
+.message-historique__pied { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.message-historique__pied:empty { display: none; }
+.message-historique__reaction { font-size: 15px; }
+.message-historique__aimer { background: none; font-size: 16px; color: var(--ink-soft); padding: 0 4px; }
+.message-historique__versions-bouton { margin-left: auto; background: none; font-size: 12px; color: var(--ink-soft); text-decoration: underline; }
+.message-historique__versions {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--sand-300);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.message-historique__versions li { display: flex; gap: 10px; }
+.message-historique__versions li .meta { flex: none; }

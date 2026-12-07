@@ -24,7 +24,9 @@ registerRoute(
 
 /* ------------------------------------------------------------------ */
 /* Notifications push : l'Edge Function `notifier-partenaire` envoie    */
-/* un payload JSON { titre, corps, url } signé avec la clé VAPID.       */
+/* un payload JSON { titre, corps, url, tag? } signé avec la clé VAPID. */
+/* Même tag = la nouvelle notification remplace l'ancienne, sans        */
+/* re-sonner si l'ancienne est encore affichée (renotify: false).       */
 /* ------------------------------------------------------------------ */
 
 self.addEventListener('push', (event) => {
@@ -36,6 +38,7 @@ self.addEventListener('push', (event) => {
       body: data.corps || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
+      ...(data.tag ? { tag: data.tag, renotify: false } : {}),
       data: { url: data.url || '/' }
     })
   )

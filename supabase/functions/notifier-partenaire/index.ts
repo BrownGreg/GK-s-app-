@@ -7,6 +7,9 @@
 // abonnés) et renvoie le détail de chaque envoi — c'est ce qu'utilise le
 // bouton « Envoyer une notification test » du Profil pour diagnostiquer.
 //
+// `tag` (facultatif) : les notifications de même tag se remplacent sur
+// l'appareil au lieu de s'empiler (lot de photos, message modifié…).
+//
 // Déploiement : voir le README, section « Notifications push ».
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -49,7 +52,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await utilisateur.auth.getUser()
     if (!user) return json({ erreur: 'non_connecte' }, 401)
 
-    const { titre, corps, test } = await req.json()
+    const { titre, corps, test, tag } = await req.json()
     if (!titre) return json({ erreur: 'titre_manquant' }, 400)
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
@@ -75,7 +78,7 @@ Deno.serve(async (req) => {
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ titre, corps, url: '/' }),
+          JSON.stringify({ titre, corps, url: '/', tag: typeof tag === 'string' ? tag.slice(0, 64) : undefined }),
           { TTL: 60 * 60 * 24, urgency: 'high' }
         )
         return { ok: true }

@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { useLangue } from '../lib/i18n'
-import { TYPES } from '../lib/store'
+import { TYPES, isRemote } from '../lib/store'
 import { BottomSheet as Panneau } from './BottomSheet'
+import { useMessagesJour } from '../lib/useMessagesJour'
+import { messagesParJour } from '../lib/messagesJourLogic'
+import { MessageHistorique } from './MessageJour'
 
 const MAX_POINTS = 4
 
@@ -16,13 +19,15 @@ function clePourJour(date) {
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`
 }
 
-export function PanneauCalendrier({ items, onFermer, onOuvrir }) {
+// `jourInitial` : ouvre directement sur un jour (ex. aujourd'hui depuis le
+// Profil, pour relire les messages précédents).
+export function PanneauCalendrier({ items, profil, partenaire, onFermer, onOuvrir, jourInitial = null, auDessus = false }) {
   const { t, langue } = useLangue()
   const [mois, setMois] = useState(() => {
-    const d = new Date()
+    const d = jourInitial || new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
-  const [jourChoisi, setJourChoisi] = useState(null) // Date, ou null
+  const [jourChoisi, setJourChoisi] = useState(jourInitial) // Date, ou null
 
   const parJour = {}
   items.filter((i) => i.date_prevue).forEach((i) => {
@@ -33,6 +38,14 @@ export function PanneauCalendrier({ items, onFermer, onOuvrir }) {
 
   const annee = mois.getFullYear()
   const moisIdx = mois.getMonth()
+
+  // Messages du jour du mois affiché (le mode local n'a que les siens).
+  const { messages, reagir } = useMessagesJour(
+    clePourJour(mois), clePourJour(new Date(annee, moisIdx + 1, 0)),
+    { actif: !!profil, profil, t }
+  )
+  const messagesDuMois = messagesParJour(messages)
+  const auteurDe = (id) => (id === profil?.id ? profil : id === partenaire?.id ? partenaire : null)
   const premierJourSemaine = (new Date(annee, moisIdx, 1).getDay() + 6) % 7 // lundi = 0
   const nbJours = new Date(annee, moisIdx + 1, 0).getDate()
   const cases = [
@@ -46,9 +59,13 @@ export function PanneauCalendrier({ items, onFermer, onOuvrir }) {
 
   const cleJourChoisi = jourChoisi && clePourJour(jourChoisi)
   const enviesDuJour = cleJourChoisi ? parJour[cleJourChoisi] || [] : []
+  // Le sien d'abord, puis celui du/de la partenaire.
+  const messagesDuJour = cleJourChoisi
+    ? [...(messagesDuMois[cleJourChoisi] || [])].sort((a, b) => (b.auteur === profil?.id) - (a.auteur === profil?.id))
+    : []
 
   return (
-    <Panneau onFermer={onFermer}>
+    <Panneau onFermer={onFermer} className={auDessus ? 'sheet-backdrop--au-dessus' : ''}>
       <h2 style={{ textTransform: 'capitalize' }}>{nomMois}</h2>
 
       <div className="calendrier__nav">
@@ -72,17 +89,21 @@ export function PanneauCalendrier({ items, onFermer, onOuvrir }) {
           if (!date) return <span key={i} />
           const cle = clePourJour(date)
           const items = parJour[cle] || []
+          const avecMessage = !!messagesDuMois[cle]
           return (
             <button
               key={i}
               className={[
                 cle === aujourdhui ? 'auj' : '',
                 cle === cleJourChoisi ? 'choisi' : '',
-                items.length > 0 ? 'avec-envie' : ''
+                items.length > 0 ? 'avec-envie' : '',
+                avecMessage ? 'avec-message' : ''
               ].filter(Boolean).join(' ')}
+              aria-label={avecMessage ? `${date.getDate()} · ${t('calendrier_messages_titre')}` : undefined}
               onClick={() => setJourChoisi(cle === cleJourChoisi ? null : date)}
             >
               {date.getDate()}
+              {avecMessage && <span className="calendrier__message" aria-hidden="true" />}
               {items.length > 0 && (
                 <span className="calendrier__points">
                   {items.slice(0, MAX_POINTS).map((it) => (
@@ -105,8 +126,23 @@ export function PanneauCalendrier({ items, onFermer, onOuvrir }) {
               weekday: 'long', day: 'numeric', month: 'long'
             })}
           </label>
+          {messagesDuJour.length > 0 && (
+            <div className="calendrier__messages">
+              <span className="calendrier__sous-titre">{t('calendrier_messages_titre')}</span>
+              {messagesDuJour.map((m) => (
+                <MessageHistorique
+                  key={m.id}
+                  message={m}
+                  auteur={auteurDe(m.auteur)}
+                  profilId={profil?.id}
+                  onReagir={isRemote ? reagir : null}
+                />
+              ))}
+              {enviesDuJour.length > 0 && <span className="calendrier__sous-titre">{t('calendrier_envies_titre')}</span>}
+            </div>
+          )}
           {enviesDuJour.length === 0 ? (
-            <p className="meta">{t('calendrier_rien_ce_jour')}</p>
+            messagesDuJour.length === 0 && <p className="meta">{t('calendrier_rien_ce_jour')}</p>
           ) : (
             enviesDuJour.map((item) => (
               <button key={item.id} className="calendrier__envie" onClick={() => onOuvrir(item)}>

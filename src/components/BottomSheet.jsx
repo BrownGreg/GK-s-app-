@@ -4,7 +4,7 @@ const SEUIL_FERMETURE = 90
 
 // Bottom sheet partagé par tous les panneaux : voile, poignée, fermeture au
 // tap sur le voile, à Échap, et au glissé vers le bas (sur la poignée).
-export function BottomSheet({ onFermer, children, labelAria }) {
+export function BottomSheet({ onFermer, children, labelAria, className = '' }) {
   const ref = useRef(null)
   const [decalage, setDecalage] = useState(0)
   const glisser = useRef(null)
@@ -32,7 +32,7 @@ export function BottomSheet({ onFermer, children, labelAria }) {
   }
 
   return (
-    <div className="sheet-backdrop" onClick={onFermer}>
+    <div className={`sheet-backdrop ${className}`.trim()} onClick={onFermer}>
       <div
         className="sheet"
         role="dialog"

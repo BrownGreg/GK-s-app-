@@ -41,7 +41,7 @@ export default function App() {
   const [formulaireSouhait, setFormulaireSouhait] = useState(null) // null | 'nouveau' | souhait à éditer
   const [message, setMessage] = useState('')
   const [profilOuvert, setProfilOuvert] = useState(false)
-  const [calendrierOuvert, setCalendrierOuvert] = useState(false)
+  const [calendrierOuvert, setCalendrierOuvert] = useState(null) // null | { depuisProfil }
   const [partenaire, setPartenaire] = useState(null)
 
   /* ---------- Session ---------- */
@@ -176,7 +176,7 @@ export default function App() {
       await store.modifier(id, patch)
       if (patch.avis) {
         const titre = items.find((i) => i.id === id)?.titre || ''
-        store.envoyerNotification(t('notif_nouveau_commentaire'), titre)
+        store.envoyerNotification(t('notif_nouveau_commentaire'), titre, `avis-${id}`)
       }
     } catch {
       signaler(t('modif_non_enregistree'))
@@ -205,17 +205,24 @@ export default function App() {
   // sur la liste actuelle). On ne fait ici que répercuter l'ajout dans l'état React, via des
   // mises à jour fonctionnelles : lire `items`/`fiche` depuis leur closure serait périmé dès
   // qu'on ajoute plusieurs photos à la suite (sélection multiple), puisque React n'a pas
-  // forcément re-rendu entre deux appels.
+  // forcément re-rendu entre deux appels. Pas de notification ici : voir notifierPhotos.
   const ajouterPhoto = async (id, dataUrl) => {
     const url = await store.ajouterPhoto(id, dataUrl)
-    let titre = ''
-    setItems((liste) => liste.map((i) => {
-      if (i.id !== id) return i
-      titre = i.titre
-      return { ...i, photos: [...(i.photos || []), url] }
-    }))
+    setItems((liste) => liste.map((i) => (i.id === id ? { ...i, photos: [...(i.photos || []), url] } : i)))
     setFiche((f) => (f && f.id === id ? { ...f, photos: [...(f.photos || []), url] } : f))
-    store.envoyerNotification(t('notif_nouvelle_photo'), titre)
+  }
+
+  // Une seule notification par lot de photos (sélection multiple), pas une
+  // par photo ; et un même tag par envie, pour qu'un second lot remplace la
+  // notification précédente au lieu de s'empiler.
+  const notifierPhotos = (id, nombre) => {
+    if (nombre < 1) return
+    const titre = items.find((i) => i.id === id)?.titre || ''
+    store.envoyerNotification(
+      nombre === 1 ? t('notif_nouvelle_photo') : t('notif_nouvelles_photos', { n: nombre }),
+      titre,
+      `photos-${id}`
+    )
   }
 
   const supprimerPhoto = async (id, url) => {
@@ -434,15 +441,6 @@ export default function App() {
     try { await store.majHumeur(humeur, image) } catch { /* pas critique, on retentera au prochain changement */ }
   }
 
-  const editerMessageJour = async (message) => {
-    const message_jour_le = new Date().toISOString().slice(0, 10)
-    setProfil((p) => ({ ...p, message_jour: message, message_jour_le }))
-    try {
-      await store.majMessageJour(message)
-      if (message.trim()) store.envoyerNotification(t('notif_nouveau_message'), message.trim())
-    } catch { /* pas critique, on retentera au prochain changement */ }
-  }
-
   /* ---------- Rendu ---------- */
 
   if (chargement) return <div className="gate"><p>{t('un_instant')}</p></div>
@@ -487,7 +485,7 @@ export default function App() {
           avatarUrl={profil.avatar_url}
           pastilleProfil={capsulesAOuvrir > 0}
           onOuvrirProfil={() => setProfilOuvert(true)}
-          onOuvrirCalendrier={() => setCalendrierOuvert(true)}
+          onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: false })}
         />
       )}
       {onglet === 'wishlist' && (
@@ -546,6 +544,7 @@ export default function App() {
           onEditer={setEdition}
           onSupprimer={supprimer}
           onAjouterPhoto={ajouterPhoto}
+          onPhotosAjoutees={notifierPhotos}
           onSupprimerPhoto={supprimerPhoto}
         />
       )}
@@ -595,7 +594,7 @@ export default function App() {
           onAvatar={editerAvatar}
           onPrenom={editerPrenom}
           onHumeur={editerHumeur}
-          onMessageJour={editerMessageJour}
+          onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: true })}
           capsules={capsules}
           onOuvrirCapsules={() => setCapsulesOuvertes(true)}
         />
@@ -648,8 +647,13 @@ export default function App() {
       {calendrierOuvert && (
         <PanneauCalendrier
           items={sorties}
-          onFermer={() => setCalendrierOuvert(false)}
-          onOuvrir={(item) => { setCalendrierOuvert(false); setFiche(item) }}
+          profil={profil}
+          partenaire={partenaire}
+          // Depuis le Profil : ouvert sur aujourd'hui, par-dessus l'écran Profil.
+          jourInitial={calendrierOuvert.depuisProfil ? new Date() : null}
+          auDessus={calendrierOuvert.depuisProfil}
+          onFermer={() => setCalendrierOuvert(null)}
+          onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
         />
       )}
 
