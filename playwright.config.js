@@ -1,0 +1,22 @@
+import { defineConfig, devices } from '@playwright/test'
+
+// E2E en mode LOCAL forcé : les variables Supabase sont vidées (elles priment
+// sur .env), l'app ne parle donc jamais à la base de production.
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  reporter: [['list']],
+  use: {
+    baseURL: 'http://localhost:5199',
+    ...devices['iPhone 13'],
+    browserName: 'chromium',
+    locale: 'fr-FR',
+    trace: 'retain-on-failure'
+  },
+  webServer: {
+    command: 'npx vite --port 5199 --strictPort',
+    url: 'http://localhost:5199',
+    reuseExistingServer: false,
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }
+  }
+})

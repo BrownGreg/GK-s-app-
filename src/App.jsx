@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { store, isRemote } from './lib/store'
 import { supabase } from './lib/supabase'
 import { useLangue } from './lib/i18n'
@@ -19,6 +19,11 @@ import AssistantEcran from './screens/AssistantEcran'
 import CapsulesEcran from './screens/CapsulesEcran'
 import { compterAOuvrir, delaiProchaineOuverture } from './lib/capsulesLogic'
 import ConnexionEcran from './screens/ConnexionEcran'
+import { BarreMoments, FeuilleRienAujourdhui } from './components/MomentsEntree'
+import { useStories } from './lib/useStories'
+import { storiesRepo } from './lib/storiesRepo'
+import { useSigne } from './lib/useSigne'
+import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -146,6 +151,24 @@ export default function App() {
     if (!isRemote || !profil?.couple_id) { setPartenaire(null); return }
     store.partenaire(profil.couple_id).then(setPartenaire).catch(() => setPartenaire(null))
   }, [profil?.couple_id, profilOuvert])
+
+  /* ---------- Moments (stories) ---------- */
+
+  // Démo des états de l'anneau, en développement seulement (?demo-moments=…).
+  const demoMoments = useMemo(() => {
+    if (!import.meta.env.DEV || !profil?.id) return null
+    const etats = lireDemoMoments()
+    return etats ? creerDemoMoments(etats, profil) : null
+  }, [profil?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const partenaireMoments = demoMoments?.partenaire ?? partenaire
+  const moments = useStories({
+    profil, partenaire: partenaireMoments, actif: !!profil?.couple_id, repo: demoMoments?.repo ?? storiesRepo
+  })
+  const signe = useSigne(profil, t)
+  const [rienOuvert, setRienOuvert] = useState(false)
+  // Feuille Source (étape 4) et visionneuse (étape 6) : branchées plus tard.
+  const ouvrirSource = useCallback(() => {}, [])
+  const voirStory = null
 
   function signaler(texte) {
     setMessage(texte)
@@ -454,6 +477,25 @@ export default function App() {
   const souhaitOuvert = ficheSouhait ? souhaits.find((s) => s.id === ficheSouhait) : null
   const restants = sorties.filter((i) => !i.fait).length
 
+  const actionsMoments = {
+    onAjouter: ouvrirSource,
+    onVoirPartenaire: voirStory && (() => voirStory(partenaireMoments.id)),
+    onVoirMoi: voirStory && (() => voirStory(profil.id)),
+    onRienAujourdhui: () => setRienOuvert(true)
+  }
+  const barreMoments = (flottante = false) => (
+    <BarreMoments
+      profil={profil}
+      partenaire={partenaireMoments}
+      anneauPartenaire={moments.anneauPartenaire}
+      anneauMoi={moments.anneauMoi}
+      pastilleProfil={capsulesAOuvrir > 0}
+      onOuvrirProfil={() => setProfilOuvert(true)}
+      flottante={flottante}
+      {...actionsMoments}
+    />
+  )
+
   return (
     <div className="app">
       {onglet === 'carte' && (
@@ -462,6 +504,7 @@ export default function App() {
             items={sorties}
             onOuvrir={setFiche}
             onAjouterIci={(lieu) => setFormulaire({ lieu })}
+            barreMoments={barreMoments(true)}
           />
         </Suspense>
       )}
@@ -470,9 +513,7 @@ export default function App() {
           items={sorties}
           phrase={profil.phrase_perso}
           onEditPhrase={editerPhrase}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
           onOuvrir={setFiche}
           onBasculer={basculer}
         />
@@ -482,9 +523,7 @@ export default function App() {
           items={sorties}
           onOuvrir={setFiche}
           onBasculer={basculer}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
           onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: false })}
         />
       )}
@@ -494,9 +533,7 @@ export default function App() {
           profil={profil}
           partenaire={partenaire}
           onOuvrir={(s) => setFicheSouhait(s.id)}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
       {onglet === 'requests' && (
@@ -512,16 +549,12 @@ export default function App() {
           onCreerRequete={creerRequete}
           onAcheter={acheterArticle}
           onOuvrirBoutique={() => setBoutiqueOuverte('partenaire')}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
       {onglet === 'assistant' && (
         <AssistantEcran
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
 
@@ -597,6 +630,10 @@ export default function App() {
           onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: true })}
           capsules={capsules}
           onOuvrirCapsules={() => setCapsulesOuvertes(true)}
+          moments={moments}
+          partenaireMoments={partenaireMoments}
+          actionsMoments={actionsMoments}
+          signe={signe}
         />
       )}
 
@@ -654,6 +691,16 @@ export default function App() {
           auDessus={calendrierOuvert.depuisProfil}
           onFermer={() => setCalendrierOuvert(null)}
           onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
+        />
+      )}
+
+      {rienOuvert && partenaireMoments && (
+        <FeuilleRienAujourdhui
+          partenaire={partenaireMoments}
+          signeEnvoye={signe.signeEnvoye}
+          onSigne={signe.envoyerSigne}
+          onPartager={() => { setRienOuvert(false); ouvrirSource() }}
+          onFermer={() => setRienOuvert(false)}
         />
       )}
 

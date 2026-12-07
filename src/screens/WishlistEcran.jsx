@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useLangue } from '../lib/i18n'
-import { Vide, BoutonProfil } from '../components/Commun'
+import { Vide } from '../components/Commun'
 import { CarteSouhait } from '../components/Souhaits'
 
 // Trois vues : mes souhaits, ceux du/de la partenaire (à qui on peut
 // faire un cadeau), et ce qui a déjà été reçu, de part et d'autre.
-export default function WishlistEcran({ souhaits, profil, partenaire, onOuvrir, avatarUrl, pastilleProfil, onOuvrirProfil }) {
+export default function WishlistEcran({ souhaits, profil, partenaire, onOuvrir, barreMoments }) {
   const { t, tn } = useLangue()
   const [vue, setVue] = useState('moi')
 
@@ -32,7 +32,7 @@ export default function WishlistEcran({ souhaits, profil, partenaire, onOuvrir, 
   return (
     <div className="screen">
       <div style={{ position: 'relative' }}>
-        {onOuvrirProfil && <BoutonProfil avatarUrl={avatarUrl} pastille={pastilleProfil} onClick={onOuvrirProfil} />}
+        {barreMoments}
         <h1 className="header__title" style={{ fontSize: 44, textAlign: 'center', marginBottom: 20 }}>
           {t('wishlist_titre')}
         </h1>

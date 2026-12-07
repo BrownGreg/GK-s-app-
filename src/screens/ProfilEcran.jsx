@@ -9,6 +9,7 @@ import { compterAOuvrir } from '../lib/capsulesLogic'
 import { useMessagesJour } from '../lib/useMessagesJour'
 import { messageDe, reactionDe } from '../lib/messagesJourLogic'
 import { BulleMessage } from '../components/MessageJour'
+import { SectionMomentsProfil } from '../components/MomentsEntree'
 
 const PALETTE_COULEURS = [
   // chauds
@@ -160,7 +161,7 @@ function PanneauMotDePasse({ onFermer, onEnregistre }) {
   )
 }
 
-export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, onPrenom, onHumeur, onOuvrirCalendrier, capsules = [], onOuvrirCapsules }) {
+export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, onPrenom, onHumeur, onOuvrirCalendrier, capsules = [], onOuvrirCapsules, moments, partenaireMoments, actionsMoments, signe }) {
   const { t, langue, changerLangue } = useLangue()
 
   const [erreur, setErreur] = useState('')
@@ -178,7 +179,6 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
   const [messageJour, setMessageJour] = useState('')
   const [envoiMessage, setEnvoiMessage] = useState(null) // null | 'envoi' | 'ok' | 'erreur'
-  const [signeEnvoye, setSigneEnvoye] = useState(false)
   const [copie, setCopie] = useState(false)
   const [mdpOuvert, setMdpOuvert] = useState(false)
   const [imageAgrandie, setImageAgrandie] = useState(null)
@@ -293,11 +293,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
     } catch { /* presse-papier indisponible : le code reste affichable à l'œil */ }
   }
 
-  const envoyerSigne = () => {
-    store.envoyerNotification(t('notif_signe_titre'), t('notif_signe_corps', { prenom: profil.prenom }))
-    setSigneEnvoye(true)
-    setTimeout(() => setSigneEnvoye(false), 2400)
-  }
+  // Une fois par jour, partagé avec la feuille « Rien aujourd'hui » des Moments.
+  const { signeEnvoye, envoyerSigne } = signe
 
   // Chaque envoi est une nouvelle version, archivée côté base. Une seule
   // notification visible à la fois : les modifications remplacent la
@@ -391,6 +388,15 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
         {erreur && <p className="erreur-texte">{erreur}</p>}
 
+        {moments && (
+          <SectionMomentsProfil
+            profil={profil}
+            partenaire={partenaireMoments}
+            moments={moments}
+            {...actionsMoments}
+          />
+        )}
+
         {isRemote && partenaire && (
           <>
             <div className="profil-section__entete">
@@ -423,8 +429,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
                 ) : (
                   <>
                     <p className="meta" style={{ margin: '2px 0 8px' }}>{t('profil_pas_partage')}</p>
-                    <button className="btn btn--ghost" style={{ margin: 0, padding: '8px 10px', fontSize: 13 }} onClick={envoyerSigne}>
-                      {signeEnvoye ? '✓' : t('profil_lui_faire_signe')}
+                    <button className="btn btn--ghost" style={{ margin: 0, padding: '8px 10px', fontSize: 13 }} onClick={envoyerSigne} disabled={signeEnvoye}>
+                      {signeEnvoye ? `✓ ${t('moments.empty.nudged')}` : t('profil_lui_faire_signe')}
                     </button>
                   </>
                 )}
