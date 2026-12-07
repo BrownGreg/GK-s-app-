@@ -2850,3 +2850,6 @@ input.palette__perso {
   background: rgba(11, 22, 40, 0.62); color: var(--cream); font-size: 12px;
 }
 .calendrier__moment-vu { position: absolute; right: 6px; bottom: 6px; }
+
+/* Son avatar : l'appui long ouvre sa story ; pas de loupe ni de menu iOS. */
+.avatar-story--appui-long { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { connecterLocal } from './outils'
+import { appuiLong, connecterLocal, monAvatar } from './outils'
 
 const ONGLETS = ['Carte', 'Listes', 'To-do', 'Envies', 'Demandes', 'Assistant']
 
@@ -48,18 +48,29 @@ test('sans moment chez Kim : pas d’anneau, un tap ouvre « Rien aujourd’hui 
   await expect(feuille.getByRole('button', { name: 'Partager un moment' })).toBeVisible()
 })
 
-test('ta story active : anneau crème plein ; ton avatar ouvre ta story (OWN_AVATAR_TAP)', async ({ page }) => {
+test('ta story active : anneau crème plein ; tap = Profil, appui long = ta story (OWN_AVATAR_TAP)', async ({ page }) => {
   await page.goto('/?demo-moments=vue,moi')
-  const moi = page.getByRole('button', { name: 'Voir tes moments' })
+  const moi = monAvatar(page)
   await expect(moi.locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
-  await moi.click()
+  await appuiLong(page, moi)
   await expect(page.getByRole('dialog', { name: 'Tes moments' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Tes moments' })).toHaveCount(0)
+  await moi.click()
+  await expect(page.getByRole('region', { name: 'Moments du jour' })).toBeVisible() // le Profil
+  await expect(page.locator('.visionneuse')).toHaveCount(0)
 })
 
-test('le Profil (atteint depuis ta story) affiche « Moments du jour » ; ses cartes ouvrent les stories', async ({ page }) => {
+test('sans story active, l’appui long sur ton avatar ouvre simplement le Profil', async ({ page }) => {
+  await page.goto('/?demo-moments=vue')
+  await appuiLong(page, monAvatar(page))
+  await expect(page.locator('.visionneuse')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Moments du jour' })).toBeVisible()
+})
+
+test('le Profil (tap sur ton avatar) affiche « Moments du jour » ; ses cartes ouvrent les stories', async ({ page }) => {
   await page.goto('/?demo-moments=partielle,moi')
-  await page.getByRole('button', { name: 'Voir tes moments' }).click()
-  await page.getByRole('dialog', { name: 'Tes moments' }).getByRole('button', { name: 'Votre profil' }).click()
+  await monAvatar(page).click()
   const section = page.getByRole('region', { name: 'Moments du jour' })
   await expect(section).toBeVisible()
   await expect(section.getByRole('button', { name: 'Voir les moments de Kim, 2 non vus' })).toContainText(/2 nouveaux moments · \d\d:\d\d/)

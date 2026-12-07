@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { connecterLocal } from './outils'
+import { appuiLong, connecterLocal, monAvatar } from './outils'
 
 // ACCEPTANCE §4, en mode local forcé (démo DEV). Le temps réel entre deux
 // comptes est couvert par storiesRepo.integration.test.js (Supabase local).
@@ -152,7 +152,7 @@ test('mot : le focus met en pause, cœur puis « Envoyer le mot », toast et rep
 
 test('ma story : vu / pas vu, bande de vignettes, suppression jusqu’à fermeture', async ({ page }) => {
   await page.goto('/?demo-moments=nonvue,moi')
-  await page.getByRole('button', { name: 'Voir tes moments' }).click()
+  await appuiLong(page, monAvatar(page))
   const dialogue = page.getByRole('dialog', { name: 'Tes moments' })
   await expect(dialogue).toBeVisible()
   await expect(dialogue.locator('.visionneuse__nom')).toHaveText('Toi')

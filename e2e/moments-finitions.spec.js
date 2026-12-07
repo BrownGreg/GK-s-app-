@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { expect, test } from '@playwright/test'
-import { connecterLocal } from './outils'
+import { appuiLong, connecterLocal, monAvatar } from './outils'
 
 // Étape 9 (ACCEPTANCE §7) : hors ligne, accessibilité (axe-core), mise en
 // page anglaise à 320 px et à 130 % de zoom. Mode local forcé (démo DEV).
@@ -111,7 +111,7 @@ test.describe('accessibilité (axe-core) : 0 violation grave ou critique', () =>
     await page.keyboard.press('Escape')
     await expect(page.locator('.visionneuse')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Voir tes moments' }).click()
+    await appuiLong(page, monAvatar(page))
     await expect(page.getByRole('dialog', { name: 'Tes moments' })).toBeVisible()
     await page.keyboard.press(' ')
     expect(await violationsGraves(page, '.visionneuse')).toEqual([])
@@ -187,7 +187,7 @@ for (const largeur of [320, 246]) {
       await page.keyboard.press('Escape')
       await expect(kim).toHaveCount(0)
 
-      await page.getByRole('button', { name: 'View your moments' }).click()
+      await appuiLong(page, monAvatar(page, 'Your profile'))
       await expect(page.getByRole('dialog', { name: 'Your moments' })).toBeVisible()
       await page.keyboard.press(' ')
       expect(await textesTronques(page, '.visionneuse')).toEqual([])
