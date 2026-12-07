@@ -4,6 +4,26 @@ import { EMOJIS_REACTION, reactionDe } from '../lib/messagesJourLogic'
 
 const DELAI_DOUBLE_TAP = 320
 
+// Rangée d'emojis de réaction, partagée par le message du jour (8) et la
+// visionneuse des Moments (6, SPEC §7a). aria-pressed porte l'état.
+export function ChoixReactions({ emojis = EMOJIS_REACTION, maReaction, onReagir, label, labelEmoji, className = '' }) {
+  return (
+    <div className={`reactions-choix ${className}`.trim()} role="group" aria-label={label}>
+      {emojis.map((emoji) => (
+        <button
+          key={emoji}
+          className={emoji === maReaction ? 'on' : ''}
+          aria-pressed={emoji === maReaction}
+          aria-label={labelEmoji(emoji)}
+          onClick={() => onReagir(emoji)}
+        >
+          {emoji}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // Bulle du message du/de la partenaire, façon Instagram : double-tap = ❤️,
 // la réaction posée s'affiche en pastille sur le coin de la bulle, et la
 // barre dessous propose le cœur en un tap ou un autre emoji.
@@ -73,19 +93,12 @@ export function BulleMessage({ message, auteur, profilId, onReagir, texteVide })
             {maReaction && maReaction !== '❤️' ? maReaction : '☺︎+'}
           </button>
           {choixOuvert && (
-            <div className="reactions-choix" role="group" aria-label={t('reaction_plus_aria')}>
-              {EMOJIS_REACTION.map((emoji) => (
-                <button
-                  key={emoji}
-                  className={emoji === maReaction ? 'on' : ''}
-                  aria-pressed={emoji === maReaction}
-                  aria-label={t('reaction_aria', { emoji })}
-                  onClick={() => reagir(emoji)}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
+            <ChoixReactions
+              maReaction={maReaction}
+              onReagir={reagir}
+              label={t('reaction_plus_aria')}
+              labelEmoji={(emoji) => t('reaction_aria', { emoji })}
+            />
           )}
         </div>
       )}

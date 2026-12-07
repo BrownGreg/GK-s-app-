@@ -80,6 +80,16 @@ export default function CameraMoments({ partenaire, actifs = 0, onSuivant, onFer
       if (video.current) {
         video.current.srcObject = stream
         await video.current.play().catch(() => {})
+        // Prêt seulement quand une image existe : sinon le déclencheur
+        // serait actif mais sans effet (videoWidth = 0).
+        if (!video.current.videoWidth) {
+          await new Promise((ok) => {
+            const v = video.current
+            const fini = () => { v.removeEventListener('loadeddata', fini); ok() }
+            v.addEventListener('loadeddata', fini)
+            setTimeout(fini, 3000)
+          })
+        }
       }
       setEtat('pret')
     } catch (err) {

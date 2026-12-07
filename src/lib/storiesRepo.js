@@ -240,6 +240,7 @@ export function creerStoriesLocal({
 } = {}) {
   const urls = new Map() // chemin -> object URL (valide tant que la page vit)
   const lire = async () => (await kv.get(CLE_MOMENTS)) || []
+  const modifier = async (id, f) => kv.set(CLE_MOMENTS, (await lire()).map((m) => (m.id === id ? f({ vues: [], reactions: [], mots: [], ...m }) : m)))
 
   return {
     async listerFil() {
@@ -251,10 +252,23 @@ export function creerStoriesLocal({
       return (await lire()).filter((m) => m.local_day >= debut && m.local_day <= fin)
     },
 
-    // Solo : personne d'autre ne regarde, ne réagit ni ne répond.
-    async marquerVu() {},
-    async reagir() {},
-    async repondre() {},
+    // En solo personne d'autre ne regarde ; la démo et les E2E, si. Le
+    // dernier argument (profil courant) n'est utile qu'ici : le distant
+    // prend l'utilisateur de la session.
+    async marquerVu(momentId, profilId) {
+      await modifier(momentId, (m) => (m.vues.some((v) => v.profil_id === profilId) ? m
+        : { ...m, vues: [...m.vues, { profil_id: profilId, seen_at: maintenant().toISOString() }] }))
+    },
+    async reagir(momentId, emoji, profilId) {
+      await modifier(momentId, (m) => ({
+        ...m,
+        reactions: [...m.reactions.filter((r) => r.profil_id !== profilId), ...(emoji ? [{ profil_id: profilId, emoji }] : [])]
+      }))
+    },
+    async repondre({ id, momentId, texte }, profilId) {
+      await modifier(momentId, (m) => (m.mots.some((x) => x.id === id) ? m
+        : { ...m, mots: [...m.mots, { id, auteur: profilId, texte, cree_le: maintenant().toISOString() }] }))
+    },
 
     async supprimer(moment) {
       await kv.set(CLE_MOMENTS, (await lire()).filter((m) => m.id !== moment.id))

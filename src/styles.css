@@ -2642,3 +2642,140 @@ input.palette__perso {
   align-self: flex-start;
 }
 .bandeau-envoi button:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ */
+/* Moments : visionneuse (SPEC §7, TECH §4)                             */
+/* ------------------------------------------------------------------ */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.visionneuse {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--navy-900);
+  color: var(--cream);
+  overflow: hidden;
+  font-family: var(--sans);
+  animation: visionneuse-entree 240ms cubic-bezier(.2, .8, .2, 1);
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+@keyframes visionneuse-entree { from { transform: scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes visionneuse-fondu { from { opacity: 0; } to { opacity: 1; } }
+.visionneuse--sortie { transform: translateY(100%) !important; }
+.visionneuse--reduit { animation: visionneuse-fondu 120ms ease; transition: opacity 120ms ease; }
+.visionneuse--reduit.visionneuse--sortie { transform: none !important; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .visionneuse { animation: visionneuse-fondu 120ms ease; }
+}
+
+.visionneuse__scene { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.visionneuse__photo { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; -webkit-touch-callout: none; }
+.visionneuse__absent {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 32px; text-align: center; color: rgba(244, 239, 230, 0.8);
+}
+.visionneuse__degrade { position: absolute; left: 0; right: 0; pointer-events: none; }
+.visionneuse__degrade--haut { top: 0; height: 190px; background: linear-gradient(rgba(5, 10, 20, 0.75), rgba(5, 10, 20, 0)); }
+.visionneuse__degrade--bas { bottom: 0; height: 300px; background: linear-gradient(rgba(5, 10, 20, 0), rgba(5, 10, 20, 0.82)); }
+
+.visionneuse__chrome, .visionneuse__bas { transition: opacity 160ms ease; }
+.visionneuse--appui .visionneuse__chrome,
+.visionneuse--appui .visionneuse__bas,
+.visionneuse--appui .visionneuse__degrade { opacity: 0; }
+
+.visionneuse__chrome { position: absolute; top: calc(var(--safe-top) + 14px); left: 12px; right: 6px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+.visionneuse__barres { display: flex; gap: 4px; margin-right: 6px; }
+.visionneuse__barre { flex: 1; height: 3px; border-radius: 2px; background: rgba(244, 239, 230, 0.35); overflow: hidden; }
+.visionneuse__barre > span { display: block; height: 100%; width: 0; background: var(--cream); }
+.visionneuse__entete { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; }
+.visionneuse__identite {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0;
+  background: none; border: none; color: inherit; font: inherit; text-align: left;
+}
+.visionneuse__avatar {
+  width: 34px; height: 34px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  display: grid; place-items: center; background: #2C3D5C; border: 1.5px solid rgba(244, 239, 230, 0.6);
+  font-family: var(--serif); font-weight: 600; font-size: 17px;
+}
+.visionneuse__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.visionneuse__qui { display: flex; flex-direction: column; line-height: 1.2; }
+.visionneuse__nom { font-size: 15px; font-weight: 600; }
+.visionneuse__heure { font-size: 13px; color: rgba(244, 239, 230, 0.8); }
+.visionneuse__actions { display: flex; gap: 2px; }
+.visionneuse__rond {
+  width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: var(--cream);
+  display: grid; place-items: center;
+}
+.visionneuse__rond:focus-visible, .visionneuse button:focus-visible, .visionneuse input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.visionneuse__toast {
+  position: absolute; top: calc(var(--safe-top) + 82px); left: 50%; transform: translateX(-50%);
+  background: var(--cream); color: var(--navy-900); border-radius: 16px; padding: 8px 14px;
+  font-size: 14px; font-weight: 500; white-space: nowrap; z-index: 2;
+}
+
+.visionneuse__bas {
+  position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 24px);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.visionneuse__legende {
+  align-self: center; margin: 0 12px 4px; max-width: 100%;
+  background: rgba(11, 22, 40, 0.6); border-radius: 14px; padding: 10px 14px;
+  font-size: 16px; line-height: 1.35; text-align: center; overflow-wrap: anywhere;
+}
+.visionneuse__reagir { display: flex; flex-direction: column; gap: 12px; }
+.reactions-choix.visionneuse__emojis { background: none; padding: 0; justify-content: space-between; flex-wrap: nowrap; gap: 4px; }
+.reactions-choix.visionneuse__emojis button { width: 48px; height: 48px; background: rgba(244, 239, 230, 0.12); border: 1.5px solid transparent; }
+.reactions-choix.visionneuse__emojis button.on { background: rgba(244, 239, 230, 0.24); border-color: var(--gold); }
+.visionneuse__mot { display: flex; gap: 8px; align-items: center; }
+.visionneuse__mot input {
+  flex: 1; min-width: 0; height: 48px; border-radius: 24px; border: 1.5px solid rgba(244, 239, 230, 0.32);
+  background: rgba(244, 239, 230, 0.1); color: var(--cream); padding: 0 18px; font: 15px var(--sans);
+}
+.visionneuse__mot input::placeholder { color: rgba(244, 239, 230, 0.72); }
+.visionneuse__mot input:focus { border-color: var(--gold); outline: none; }
+.visionneuse__envoyer {
+  width: 48px; height: 48px; border-radius: 50%; border: none; flex-shrink: 0;
+  background: rgba(244, 239, 230, 0.12); color: var(--cream); display: grid; place-items: center;
+}
+.visionneuse__envoyer--mot { background: var(--gold); color: var(--navy-900); }
+/* Champ actif : la story est en pause, le voile assombrit la photo. */
+.visionneuse--champ .visionneuse__scene::after { content: ''; position: absolute; inset: 0; background: rgba(5, 10, 20, 0.45); }
+
+.visionneuse__moi { display: flex; flex-direction: column; gap: 14px; }
+.visionneuse__recus { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.visionneuse__reaction-recue { background: rgba(244, 239, 230, 0.14); border-radius: 16px; padding: 8px 12px; font-size: 14px; }
+.visionneuse__bulle {
+  background: var(--cream); color: var(--navy-900); border-radius: 4px 16px 16px 16px;
+  padding: 10px 14px; font-size: 14px; max-width: 80%; overflow-wrap: anywhere;
+}
+.visionneuse__bulle-meta { display: block; font-size: 12px; color: #5C6270; margin-top: 2px; }
+.visionneuse__statut { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 500; }
+.visionneuse__rond-vide { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--cream); }
+.visionneuse__bande {
+  display: flex; align-items: flex-end; gap: 10px; padding-top: 10px; overflow-x: auto;
+  border-top: 1px solid rgba(244, 239, 230, 0.18); scrollbar-width: none;
+}
+.visionneuse__vignette {
+  padding: 0; border: none; background: none; color: var(--cream); flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit;
+}
+.visionneuse__vignette-image {
+  position: relative; width: 52px; height: 68px; border-radius: 10px; overflow: hidden; display: block;
+  background: #4A5A78; box-sizing: border-box;
+}
+.visionneuse__vignette--active .visionneuse__vignette-image { border: 2.5px solid var(--gold); }
+.visionneuse__vignette-image img { width: 100%; height: 100%; object-fit: cover; }
+.visionneuse__vignette-vu {
+  position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: rgba(11, 22, 40, 0.8); border: 1.5px solid var(--cream); display: grid; place-items: center; box-sizing: border-box;
+}
+.visionneuse__vignette-vu--oui { background: var(--cream); color: var(--navy-900); border: none; }
+.visionneuse__vignette-vu svg { width: 13px; height: 13px; }
+.visionneuse__vignette-heure { font-size: 12px; color: rgba(244, 239, 230, 0.8); }
+.visionneuse__vignette--plus {
+  width: 52px; height: 68px; margin-bottom: 20px; border-radius: 10px;
+  border: 1.5px dashed rgba(244, 239, 230, 0.5); display: grid; place-items: center;
+}

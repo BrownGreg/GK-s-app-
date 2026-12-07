@@ -121,8 +121,7 @@ describe('archive', () => {
 
 describe('réactions (logique partagée avec le message du jour)', () => {
   it('6 emojis, le cœur d’abord', () => {
-    expect(EMOJIS_MOMENTS).toHaveLength(6)
-    expect(EMOJIS_MOMENTS[0]).toBe('❤️')
+    expect(EMOJIS_MOMENTS).toEqual(['❤️', '😂', '😮', '🥹', '🔥', '👏'])
   })
 
   it('un tap pose, un autre remplace, le même retire', () => {

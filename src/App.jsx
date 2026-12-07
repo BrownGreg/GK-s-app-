@@ -23,6 +23,7 @@ import { BarreMoments, FeuilleRienAujourdhui } from './components/MomentsEntree'
 import { useStories } from './lib/useStories'
 import { storiesRepo, transportEnvoi } from './lib/storiesRepo'
 import { creerFileEnvoi } from './lib/fileEnvoi'
+import { indexPremierNonVu } from './lib/storiesLogic'
 import { BandeauEnvoi } from './components/BandeauEnvoi'
 import { useSigne } from './lib/useSigne'
 import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
@@ -31,6 +32,7 @@ import { placesRestantes, preparerFichier } from './lib/preparerImage'
 // La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
 const CameraMoments = lazy(() => import('./components/CameraMoments'))
 const ApercuMoments = lazy(() => import('./components/ApercuMoments'))
+const StoryViewer = lazy(() => import('./components/StoryViewer'))
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -204,8 +206,16 @@ export default function App() {
     }
   }, [fileEnvoi, profil?.couple_id, rechargerMoments]) // eslint-disable-line react-hooks/exhaustive-deps
   const ouvrirSource = useCallback(() => setCapture('source'), [])
-  // Visionneuse : étape 6.
-  const voirStory = null
+  // Visionneuse : { auteurId, depart } ; s'ouvre sur le premier non vu.
+  const [story, setStory] = useState(null)
+  const voirStory = (auteurId) => {
+    const deMoi = auteurId === profil.id
+    const liste = deMoi ? moments.maStory : moments.storyPartenaire
+    if (!liste.length) return
+    // `ouverture` : clé de montage ; rouvrir pendant l'animation de sortie
+    // donne une nouvelle visionneuse que l'ancienne ne referme pas.
+    setStory({ auteurId, depart: deMoi ? 0 : indexPremierNonVu(liste, profil.id), ouverture: Date.now() })
+  }
 
   // Galerie ou appareil photo natif : préparation, puis aperçu.
   const preparerLot = async (fichiers) => {
@@ -546,8 +556,8 @@ export default function App() {
 
   const actionsMoments = {
     onAjouter: ouvrirSource,
-    onVoirPartenaire: voirStory && (() => voirStory(partenaireMoments.id)),
-    onVoirMoi: voirStory && (() => voirStory(profil.id)),
+    onVoirPartenaire: () => voirStory(partenaireMoments.id),
+    onVoirMoi: () => voirStory(profil.id),
     onRienAujourdhui: () => setRienOuvert(true)
   }
   const barreMoments = (flottante = false) => (
@@ -801,6 +811,28 @@ export default function App() {
               setLotMoments(null)
               setCapture('source')
             }}
+          />
+        </Suspense>
+      )}
+
+      {story && (
+        <Suspense fallback={null}>
+          <StoryViewer
+            key={story.ouverture}
+            mode={story.auteurId === profil.id ? 'own' : 'partner'}
+            moments={story.auteurId === profil.id ? moments.maStory : moments.storyPartenaire}
+            depart={story.depart}
+            auteur={story.auteurId === profil.id ? profil : partenaireMoments}
+            partenaire={partenaireMoments}
+            profilId={profil.id}
+            urlsSignees={moments.urlsSignees}
+            onMarquerVu={moments.marquerVu}
+            onReagir={moments.reagir}
+            onRepondre={moments.repondre}
+            onSupprimer={moments.supprimer}
+            onAjouter={() => { setStory(null); ouvrirSource() }}
+            onOuvrirProfil={() => { setStory(null); setProfilOuvert(true) }}
+            onFermer={() => setStory((s) => (s?.ouverture === story.ouverture ? null : s))}
           />
         </Suspense>
       )}

@@ -48,17 +48,23 @@ test('sans moment chez Kim : pas d’anneau, un tap ouvre « Rien aujourd’hui 
   await expect(feuille.getByRole('button', { name: 'Partager un moment' })).toBeVisible()
 })
 
-test('ta story active : anneau crème plein autour de ton avatar', async ({ page }) => {
+test('ta story active : anneau crème plein ; ton avatar ouvre ta story (OWN_AVATAR_TAP)', async ({ page }) => {
   await page.goto('/?demo-moments=vue,moi')
-  // Tant que la visionneuse n'existe pas, ton avatar garde l'accès au Profil.
-  await expect(page.getByRole('button', { name: 'Votre profil' }).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
+  const moi = page.getByRole('button', { name: 'Voir tes moments' })
+  await expect(moi.locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
+  await moi.click()
+  await expect(page.getByRole('dialog', { name: 'Tes moments' })).toBeVisible()
 })
 
-test('le Profil affiche « Moments du jour » avec les deux cartes', async ({ page }) => {
+test('le Profil (atteint depuis ta story) affiche « Moments du jour » ; ses cartes ouvrent les stories', async ({ page }) => {
   await page.goto('/?demo-moments=partielle,moi')
-  await page.getByRole('button', { name: 'Votre profil' }).click()
+  await page.getByRole('button', { name: 'Voir tes moments' }).click()
+  await page.getByRole('dialog', { name: 'Tes moments' }).getByRole('button', { name: 'Votre profil' }).click()
   const section = page.getByRole('region', { name: 'Moments du jour' })
   await expect(section).toBeVisible()
   await expect(section.getByRole('button', { name: 'Voir les moments de Kim, 2 non vus' })).toContainText(/2 nouveaux moments · \d\d:\d\d/)
   await expect(section.getByRole('button', { name: 'Voir tes moments' })).toContainText('2 moments · 1 sur 2 vus')
+  await section.getByRole('button', { name: 'Voir les moments de Kim, 2 non vus' }).click()
+  // S'ouvre sur le premier moment non vu (le 2e).
+  await expect(page.locator('.visionneuse [aria-live="polite"]')).toContainText('Moment 2 sur 3')
 })

@@ -63,14 +63,14 @@ export function useStories({ profil, partenaire, actif = true, repo = storiesRep
   const marquerVu = useCallback(async (moment) => {
     if (!profil || moment.author_id === profil.id || vuLe(moment, profil.id)) return
     setMoments((liste) => avecVue(liste, moment.id, profil.id))
-    try { await repo.marquerVu(moment.id) } catch { rechargerBientot() }
+    try { await repo.marquerVu(moment.id, profil.id) } catch { rechargerBientot() }
   }, [profil, repo, rechargerBientot])
 
   const reagir = useCallback(async (moment, emoji) => {
     if (!profil || moment.author_id === profil.id) return
     const nouvelle = prochaineReaction(moment, profil.id, emoji)
     setMoments((liste) => liste.map((m) => (m.id === moment.id ? avecReaction(m, profil.id, nouvelle) : m)))
-    try { await repo.reagir(moment.id, nouvelle) } catch (e) { recharger(); throw e }
+    try { await repo.reagir(moment.id, nouvelle, profil.id) } catch (e) { recharger(); throw e }
     return nouvelle
   }, [profil, repo, recharger])
 
@@ -78,7 +78,7 @@ export function useStories({ profil, partenaire, actif = true, repo = storiesRep
     if (!profil || moment.author_id === profil.id) return
     const mot = { id: crypto.randomUUID(), auteur: profil.id, texte, cree_le: new Date().toISOString() }
     setMoments((liste) => liste.map((m) => (m.id === moment.id ? { ...m, mots: [...(m.mots || []), mot] } : m)))
-    try { await repo.repondre({ id: mot.id, momentId: moment.id, texte }) } catch (e) { recharger(); throw e }
+    try { await repo.repondre({ id: mot.id, momentId: moment.id, texte }, profil.id) } catch (e) { recharger(); throw e }
   }, [profil, repo, recharger])
 
   const supprimer = useCallback(async (moment) => {

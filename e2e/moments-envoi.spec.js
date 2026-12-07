@@ -57,8 +57,20 @@ test('Partager : retour immédiat, bandeau d’envoi puis succès, anneau crème
   const succes = page.getByRole('status').filter({ hasText: '3 moments partagés avec Kim' })
   await expect(succes).toBeVisible()
   await expect(succes).toContainText(/Visibles jusqu’à demain \d\d:\d\d/)
-  await expect(page.getByRole('button', { name: 'Votre profil' }).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Voir tes moments' }).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
   await expect(succes).toHaveCount(0, { timeout: 6000 }) // se ferme seul après 4 s
+})
+
+test('succès : « Voir » ouvre ta story, dans l’ordre du lot, avec la légende', async ({ page }) => {
+  await page.goto('/?demo-moments=nonvue')
+  const apercu = await apercuDe(page, 2)
+  await apercu.getByLabel('Légende (facultative)').fill('Le marché ce matin')
+  await apercu.getByRole('button', { name: 'Partager les 2' }).click()
+  await page.getByRole('status').filter({ hasText: '2 moments partagés avec Kim' }).getByRole('button', { name: 'Voir' }).click()
+  const story = page.getByRole('dialog', { name: 'Tes moments' })
+  await expect(story.locator('[aria-live="polite"]')).toContainText('Moment 1 sur 2')
+  await expect(story.locator('.visionneuse__legende')).toHaveText('Le marché ce matin')
+  await expect(story.locator('.visionneuse__statut')).toHaveText('Pas encore vu')
 })
 
 test('hors ligne : « Sera envoyé à ton retour », envoi au retour du réseau', async ({ page, context }) => {

@@ -139,4 +139,41 @@ describe.skipIf(!actif)('repo distant contre Supabase local', () => {
     const story = momentsDe(fil, ids.greg).filter((m) => momentIds.includes(m.id))
     expect(story.map((m) => m.caption)).toEqual([null, 'Deux 👨‍👩‍👧'])
   })
+
+  it('temps réel (ACCEPTANCE §4) : Greg voit la vue et le mot de Kim, Kim voit la suppression', async () => {
+    const attendreEvt = (repo, filtre) => new Promise((ok, ko) => {
+      const stop = repo.ecouter(coupleId, (e) => { if (filtre(e)) { stop(); ok(e) } })
+      setTimeout(() => { stop(); ko(new Error('aucun évènement temps réel')) }, 8000)
+    })
+    const transport = creerTransportDistant(clients.greg)
+    const id = crypto.randomUUID()
+    const batchId = crypto.randomUUID()
+    await transport.creerLot({ batchId, expected: 1 })
+    await transport.envoyerMoment({
+      momentId: id, batchId, coupleId, authorId: ids.greg, position: 0, width: 4, height: 3,
+      blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }),
+      takenAt: new Date().toISOString(), localDay: '2026-12-07'
+    })
+    const repoGreg = creerStoriesDistant(clients.greg, { kv: kvMemoire() })
+    const repoKim = creerStoriesDistant(clients.kim, { kv: kvMemoire() })
+
+    const vue = attendreEvt(repoGreg, (e) => e.table === 'story_views')
+    await new Promise((r) => setTimeout(r, 3000)) // abonnement établi
+    await repoKim.marquerVu(id)
+    await vue
+    const m = (await repoGreg.listerFil()).find((x) => x.id === id)
+    expect(m.vues.map((v) => v.profil_id)).toEqual([ids.kim])
+
+    const mot = attendreEvt(repoGreg, (e) => e.table === 'story_replies')
+    await new Promise((r) => setTimeout(r, 3000))
+    await repoKim.repondre({ id: crypto.randomUUID(), momentId: id, texte: 'Garde-m’en un !' })
+    await mot
+    expect((await repoGreg.listerFil()).find((x) => x.id === id).mots.map((x) => x.texte)).toEqual(['Garde-m’en un !'])
+
+    const suppression = attendreEvt(repoKim, (e) => e.table === 'story_moments' && e.eventType === 'DELETE')
+    await new Promise((r) => setTimeout(r, 3000))
+    await repoGreg.supprimer({ id, storage_path: cheminStorage(coupleId, ids.greg, id) })
+    await suppression
+    expect((await repoKim.listerFil()).map((x) => x.id)).not.toContain(id)
+  }, 30_000)
 })

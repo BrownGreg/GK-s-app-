@@ -13,7 +13,8 @@ import { EMOJIS_REACTION } from './messagesJourLogic'
 export const DUREE_VISIBLE_MS = 24 * 60 * 60 * 1000
 
 // SPEC §7a : 6 emojis, le même jeu que le message du jour (ses 6 premiers).
-export const EMOJIS_MOMENTS = EMOJIS_REACTION.slice(0, 6)
+// Les 6 de la maquette (StoryViewer), pris dans le jeu du message du jour.
+export const EMOJIS_MOMENTS = ['❤️', '😂', '😮', '🥹', '🔥', '👏'].filter((e) => EMOJIS_REACTION.includes(e))
 
 // Seuil à partir duquel l'anneau devient un cercle plein (SPEC §2).
 export const SEGMENTS_MAX = 9

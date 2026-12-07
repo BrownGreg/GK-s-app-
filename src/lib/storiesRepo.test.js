@@ -131,4 +131,22 @@ describe('repo local (mode sans Supabase)', () => {
     expect(await repo.listerFil()).toEqual([])
     expect(kv.m.has('stories:blob:m1')).toBe(false)
   })
+
+  it('garde vues, réaction (remplacée puis retirée) et mots, sans doublon', async () => {
+    const repo = repoLocal(kvMemoire())
+    await repo.ajouterLocal({ id: 'm1', storage_path: 'p/m1.jpg', posted_at: ilYa(H), local_day: '2026-12-07' }, blob)
+    await repo.marquerVu('m1', 'moi')
+    await repo.marquerVu('m1', 'moi')
+    await repo.reagir('m1', '❤️', 'moi')
+    await repo.reagir('m1', '😂', 'moi')
+    await repo.repondre({ id: 'r1', momentId: 'm1', texte: 'Coucou' }, 'moi')
+    await repo.repondre({ id: 'r1', momentId: 'm1', texte: 'Coucou' }, 'moi')
+    let [m] = await repo.listerFil()
+    expect(m.vues).toEqual([{ profil_id: 'moi', seen_at: maintenant.toISOString() }])
+    expect(m.reactions).toEqual([{ profil_id: 'moi', emoji: '😂' }])
+    expect(m.mots.map((x) => x.texte)).toEqual(['Coucou'])
+    await repo.reagir('m1', null, 'moi');
+    [m] = await repo.listerFil()
+    expect(m.reactions).toEqual([])
+  })
 })
