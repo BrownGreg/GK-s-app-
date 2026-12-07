@@ -3,7 +3,7 @@ import { jourLocal } from './store'
 import { avecReaction, prochaineReaction, reactionDe } from './messagesJourLogic'
 import {
   EMOJIS_MOMENTS, avecVue, cheminStorage, delaiProchaineExpiration, estActif, etatAnneau, filtrerActifs,
-  heureAffichee, indexPremierNonVu, momentsDe, momentsParJour, normaliserMoment, vuParPartenaireLe
+  heureAffichee, indexPremierNonVu, momentsDe, momentsParJour, motsSurMoments, normaliserMoment, vuParPartenaireLe
 } from './storiesLogic'
 
 const moi = 'moi'
@@ -165,5 +165,22 @@ describe('légende en graphèmes', () => {
     expect(compterGraphemes('👨‍👩‍👧 ❤️')).toBe(3)
     expect(tronquerGraphemes('👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧', 2)).toBe('👨‍👩‍👧👨‍👩‍👧')
     expect(compterGraphemes(tronquerGraphemes('x'.repeat(90), 80))).toBe(80)
+  })
+})
+
+describe('mots dans les Messages du jour', () => {
+  const m1 = { id: 'm1', author_id: moi, mots: [
+    { id: 'a', auteur: kim, texte: 'Beau', cree_le: '2026-12-07T10:00:00' },
+    { id: 'b', auteur: moi, texte: 'Merci', cree_le: '2026-12-07T09:00:00' }
+  ] }
+  const m2 = { id: 'm2', author_id: moi, mots: [{ id: 'c', auteur: kim, texte: 'Hier', cree_le: '2026-12-06T23:00:00' }] }
+  const m3 = { id: 'm3', author_id: kim }
+
+  it('ordre chronologique, chaque mot avec son moment', () => {
+    expect(motsSurMoments([m1, m2, m3]).map(({ mot, moment }) => `${mot.id}@${moment.id}`)).toEqual(['c@m2', 'b@m1', 'a@m1'])
+  })
+  it('filtre par auteur·e et par jour local', () => {
+    expect(motsSurMoments([m1, m2], { auteurId: kim, jour: '2026-12-07' }).map(({ mot }) => mot.id)).toEqual(['a'])
+    expect(motsSurMoments([m1, m2], { jour: jourLocal(new Date('2026-12-06T23:00:00')) }).map(({ mot }) => mot.id)).toEqual(['c'])
   })
 })

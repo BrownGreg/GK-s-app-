@@ -8,7 +8,8 @@ import { Switch } from '../components/ui'
 import { compterAOuvrir } from '../lib/capsulesLogic'
 import { useMessagesJour } from '../lib/useMessagesJour'
 import { messageDe, reactionDe } from '../lib/messagesJourLogic'
-import { BulleMessage } from '../components/MessageJour'
+import { motsSurMoments } from '../lib/storiesLogic'
+import { BulleMessage, MotMoment } from '../components/MessageJour'
 import { SectionMomentsProfil } from '../components/MomentsEntree'
 
 const PALETTE_COULEURS = [
@@ -204,6 +205,10 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
     actif: isRemote && !!partenaire, profil, t
   })
   const monMessage = messageDe(messages, profil.id, jourMessage)
+  // Mots reçus aujourd'hui sur mes moments : aussi dans les Messages du jour (6b).
+  const motsRecus = moments && partenaire
+    ? motsSurMoments(moments.maStory, { auteurId: partenaire.id, jour: jourMessage })
+    : []
   const messagePartenaire = partenaire ? messageDe(messages, partenaire.id, jourMessage) : null
   const reactionPartenaire = partenaire && monMessage?.texte ? reactionDe(monMessage, partenaire.id) : null
 
@@ -534,6 +539,17 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
               onReagir={reagir}
               texteVide={t('message_jour_aucun')}
             />
+            {motsRecus.map(({ mot, moment }) => (
+              <MotMoment
+                key={mot.id}
+                mot={mot}
+                moment={moment}
+                auteur={partenaire}
+                profilId={profil.id}
+                partenaire={partenaire}
+                onOuvrir={actionsMoments?.onVoirMoment}
+              />
+            ))}
             <div className="message-saisie">
               <label>{t('message_jour_label', { prenom: partenaire.prenom })}</label>
               <textarea

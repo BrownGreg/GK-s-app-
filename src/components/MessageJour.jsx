@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { useLangue } from '../lib/i18n'
 import { EMOJIS_REACTION, reactionDe } from '../lib/messagesJourLogic'
+import { heureAffichee } from '../lib/storiesLogic'
+import { formaterHeure } from './MomentsEntree'
 
 const DELAI_DOUBLE_TAP = 320
 
@@ -160,6 +162,33 @@ export function MessageHistorique({ message, auteur, profilId, onReagir }) {
             </li>
           ))}
         </ol>
+      )}
+    </div>
+  )
+}
+
+// Mot laissé sur un moment, montré aussi parmi les Messages du jour
+// (wireframe 6b) ; le lien rouvre le moment concerné dans la visionneuse.
+export function MotMoment({ mot, moment, auteur, profilId, partenaire, onOuvrir }) {
+  const { t, langue } = useLangue()
+  const heureMoment = formaterHeure(heureAffichee(moment), langue)
+  const lien = moment.author_id === profilId
+    ? t('moments.replies.onYours', { time: heureMoment })
+    : t('moments.replies.onPartner', { name: partenaire?.prenom || '', time: heureMoment })
+  return (
+    <div className="message-historique mot-moment">
+      <div className="message-historique__entete">
+        <span className="message-bulle__avatar">
+          {auteur?.avatar_url ? <img src={auteur.avatar_url} alt="" /> : (auteur?.prenom || '?')[0]}
+        </span>
+        <strong>{auteur?.id === profilId ? t('moments.viewer.you') : auteur?.prenom || '…'}</strong>
+        <span className="meta" style={{ margin: 0 }}>{formaterHeure(mot.cree_le, langue)}</span>
+      </div>
+      <p className="message-historique__texte">{mot.texte}</p>
+      {onOuvrir && (
+        <button className="mot-moment__lien" onClick={() => onOuvrir(moment)}>
+          {lien}
+        </button>
       )}
     </div>
   )

@@ -106,3 +106,24 @@ test('aujourd’hui : les moments encore dans le fil sont aussi rangés au jour 
   await feuille.getByRole('button', { name: new RegExp(`^${libelleJour(new Date())}, Aujourd’hui, Moments`) }).click()
   await expect(feuille.locator('.calendrier__sous-titre')).toContainText(['Moments de Kim · 3'])
 })
+
+test('Messages du jour : les mots sur les moments y figurent, dans l’ordre, et rouvrent le bon moment (wireframe 6b)', async ({ page }) => {
+  const feuille = await ouvrirCalendrier(page)
+  await feuille.getByRole('button', { name: new RegExp(`^${libelleJour(ilYaDeuxJours())},`) }).click()
+  const messages = feuille.locator('.calendrier__messages')
+  await expect(messages.locator('.message-historique')).toHaveCount(3) // message du jour + 2 mots
+  const mots = messages.locator('.mot-moment')
+  await expect(mots.nth(0)).toContainText('Toi')
+  await expect(mots.nth(0)).toContainText('Garde-m’en un !')
+  await expect(mots.nth(1)).toContainText('Kim')
+  await expect(mots.nth(1)).toContainText('Quelle lumière !')
+
+  await mots.nth(0).getByRole('button', { name: 'Sur le moment de Kim de 08:00' }).click()
+  const kim = page.getByRole('dialog', { name: 'Moments de Kim' })
+  await expect(kim.locator('[aria-live="polite"]')).toContainText('Moment 1 sur 2, 08:00')
+  await page.keyboard.press('Escape')
+  await expect(kim).toHaveCount(0)
+
+  await mots.nth(1).getByRole('button', { name: 'Sur ton moment de 09:00' }).click()
+  await expect(page.getByRole('dialog', { name: 'Tes moments' })).toBeVisible()
+})

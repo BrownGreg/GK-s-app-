@@ -2188,6 +2188,11 @@ input.palette__perso {
 .message-historique__entete .message-bulle__avatar { width: 22px; height: 22px; font-size: 10px; }
 .message-historique__entete .meta { margin-left: auto !important; }
 .message-historique__texte { margin: 6px 0 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; }
+/* Mot sur un moment, parmi les Messages du jour (wireframe 6b). */
+.mot-moment__lien {
+  display: inline-flex; align-items: center; min-height: 44px; margin: 2px 0 -8px; padding: 0;
+  background: none; color: var(--ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
+}
 .message-historique__pied { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .message-historique__pied:empty { display: none; }
 .message-historique__reaction { font-size: 15px; }

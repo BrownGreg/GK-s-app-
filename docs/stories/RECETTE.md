@@ -36,6 +36,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
   - « Vu par … à hh:mm » ;
   - « 🔥 … a réagi » ;
   - le mot reçu.
+- [ ] **2.5** Sur A, ouvrir Profil › Message du jour. Attendu : le mot de B apparaît sous son message du jour, avec « Sur ton moment de hh:mm ». Toucher ce lien ouvre ta story sur ce moment.
 
 ## 3. Hors ligne (§8.5), sur le téléphone B
 
@@ -78,5 +79,5 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
   - bandeaux ;
   - visionneuse ;
   - calendrier.
-- Bundle : l’onglet initial grossit de 13,1 Ko gzip, pour une limite de 15 Ko. La visionneuse, la caméra, l'aperçu, le calendrier, la feuille Source, le bandeau d'envoi et la préparation d'image se chargent à la demande (les trois derniers sont préchargés au repos, pour partager hors ligne).
+- Bundle : l’onglet initial grossit de 13,6 Ko gzip, pour une limite de 15 Ko. La visionneuse, la caméra, l'aperçu, le calendrier, la feuille Source, le bandeau d'envoi et la préparation d'image se chargent à la demande (les trois derniers sont préchargés au repos, pour partager hors ligne).
 - Contre Supabase local : la file d'actions hors ligne est rejouée au retour du réseau, et les URL signées sont servies en CORS (condition pour la mise en cache des photos).

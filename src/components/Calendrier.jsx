@@ -4,10 +4,10 @@ import { TYPES, isRemote } from '../lib/store'
 import { BottomSheet as Panneau } from './BottomSheet'
 import { useMessagesJour } from '../lib/useMessagesJour'
 import { messagesParJour } from '../lib/messagesJourLogic'
-import { MessageHistorique } from './MessageJour'
+import { MessageHistorique, MotMoment } from './MessageJour'
 import { useStoryArchive } from '../lib/useStoryArchive'
 import { storiesRepo } from '../lib/storiesRepo'
-import { heureAffichee, vuParPartenaireLe } from '../lib/storiesLogic'
+import { heureAffichee, motsSurMoments, vuParPartenaireLe } from '../lib/storiesLogic'
 import { formaterHeure, masquerImage, useUrlsMoments } from './MomentsEntree'
 
 const StoryViewer = lazy(() => import('./StoryViewer'))
@@ -118,6 +118,13 @@ export function PanneauCalendrier({ items, profil, partenaire, onFermer, onOuvri
   const momentsDuJour = cleJourChoisi ? archive.parJour[cleJourChoisi] || [] : []
   const momentsPartenaire = momentsDuJour.filter((m) => m.author_id === partenaire?.id)
   const mesMoments = momentsDuJour.filter((m) => m.author_id === profil?.id)
+  // Mots échangés sur les moments du jour, parmi les Messages du jour (6b).
+  const motsDuJour = motsSurMoments(momentsDuJour)
+  const lireMoment = (moment) => {
+    const deMoi = moment.author_id === profil?.id
+    const liste = deMoi ? mesMoments : momentsPartenaire
+    setLecture({ liste, depart: Math.max(0, liste.findIndex((m) => m.id === moment.id)), auteur: deMoi ? profil : partenaire })
+  }
   // Majuscule à la première lettre seulement (« Samedi 5 décembre »).
   const dateJour = jourChoisi && jourChoisi.toLocaleDateString(langue === 'fr' ? 'fr-FR' : 'en-US', {
     weekday: 'long', day: 'numeric', month: 'long'
@@ -207,7 +214,7 @@ export function PanneauCalendrier({ items, profil, partenaire, onFermer, onOuvri
             <h2>{titreJour}</h2>
           </div>
 
-          {messagesDuJour.length > 0 && (
+          {(messagesDuJour.length > 0 || motsDuJour.length > 0) && (
             <div className="calendrier__messages">
               <span className="calendrier__sous-titre">{t('calendrier_messages_titre')}</span>
               {messagesDuJour.map((m) => (
@@ -217,6 +224,17 @@ export function PanneauCalendrier({ items, profil, partenaire, onFermer, onOuvri
                   auteur={auteurDe(m.auteur)}
                   profilId={profil?.id}
                   onReagir={isRemote ? reagir : null}
+                />
+              ))}
+              {motsDuJour.map(({ mot, moment }) => (
+                <MotMoment
+                  key={mot.id}
+                  mot={mot}
+                  moment={moment}
+                  auteur={auteurDe(mot.auteur)}
+                  profilId={profil?.id}
+                  partenaire={partenaire}
+                  onOuvrir={lireMoment}
                 />
               ))}
             </div>

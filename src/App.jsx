@@ -220,10 +220,12 @@ export default function App() {
   const ouvrirSource = useCallback(() => setCapture('source'), [])
   // Visionneuse : { auteurId, depart } ; s'ouvre sur le premier non vu.
   const [story, setStory] = useState(null)
-  const voirStory = (auteurId) => {
+  const voirStory = (auteurId, momentId = null) => {
     const deMoi = auteurId === profil.id
     const liste = deMoi ? moments.maStory : moments.storyPartenaire
     if (!liste.length) return
+    const cible = momentId ? liste.findIndex((m) => m.id === momentId) : -1
+    if (cible >= 0) { setStory({ auteurId, depart: cible, ouverture: Date.now() }); return }
     // `ouverture` : clé de montage ; rouvrir pendant l'animation de sortie
     // donne une nouvelle visionneuse que l'ancienne ne referme pas.
     setStory({ auteurId, depart: deMoi ? 0 : indexPremierNonVu(liste, profil.id), ouverture: Date.now() })
@@ -600,6 +602,7 @@ export default function App() {
     onAjouter: ouvrirSource,
     onVoirPartenaire: () => voirStory(partenaireMoments.id),
     onVoirMoi: () => voirStory(profil.id),
+    onVoirMoment: (moment) => voirStory(moment.author_id, moment.id),
     onRienAujourdhui: () => setRienOuvert(true)
   }
   const barreMoments = (flottante = false) => (

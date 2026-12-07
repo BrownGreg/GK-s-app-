@@ -116,6 +116,17 @@ export function avecVue(moments, momentId, profilId, seenAt = new Date().toISOSt
 }
 
 // Normalise une ligne du SDK (relations imbriquées) vers la forme UI.
+// Mots laissés sur des moments, à montrer aussi dans les « Messages du jour »
+// (wireframe 6b). `auteurId` : ne garder que les mots de cette personne ;
+// `jour` : ne garder que ceux écrits ce jour-là (date locale). Ordre
+// chronologique, chaque entrée garde son moment pour pouvoir l'ouvrir.
+export function motsSurMoments(moments, { auteurId = null, jour = null } = {}) {
+  return moments
+    .flatMap((moment) => (moment.mots || []).map((mot) => ({ mot, moment })))
+    .filter(({ mot }) => (!auteurId || mot.auteur === auteurId) && (!jour || jourLocal(new Date(mot.cree_le)) === jour))
+    .sort((a, b) => a.mot.cree_le.localeCompare(b.mot.cree_le))
+}
+
 export function normaliserMoment({ story_views: vues, story_reactions: reactions, story_replies: mots, ...m }) {
   return {
     ...m,

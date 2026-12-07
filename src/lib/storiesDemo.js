@@ -79,7 +79,8 @@ export function creerDemoMoments(etats, profil) {
       })
       await archiver(profil.id, 0, 9, {
         vues: [{ profil_id: PARTENAIRE.id, seen_at: tard }],
-        reactions: [{ profil_id: PARTENAIRE.id, emoji: '❤️' }]
+        reactions: [{ profil_id: PARTENAIRE.id, emoji: '❤️' }],
+        mots: [{ id: 'demo-mot-kim', auteur: PARTENAIRE.id, texte: 'Quelle lumière !', cree_le: new Date(maintenant - 46 * 3600 * 1000).toISOString() }]
       })
     }
   })()
