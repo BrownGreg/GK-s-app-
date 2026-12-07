@@ -39,13 +39,18 @@ function versBlob(canvas, type, qualite) {
   return new Promise((ok, ko) => canvas.toBlob((b) => (b ? ok(b) : ko(new Error('toBlob'))), type, qualite))
 }
 
-function canvasDe(source, largeur, hauteur) {
+// miroir : retournement horizontal (selfie enregistré tel que vu dans le viseur).
+export function dessiner(ctx, source, largeur, hauteur, miroir = false) {
+  ctx.imageSmoothingQuality = 'high'
+  if (miroir) { ctx.translate(largeur, 0); ctx.scale(-1, 1) }
+  ctx.drawImage(source, 0, 0, largeur, hauteur)
+}
+
+function canvasDe(source, largeur, hauteur, miroir = false) {
   const canvas = document.createElement('canvas')
   canvas.width = largeur
   canvas.height = hauteur
-  const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(source, 0, 0, largeur, hauteur)
+  dessiner(canvas.getContext('2d'), source, largeur, hauteur, miroir)
   return canvas
 }
 
@@ -89,8 +94,10 @@ export async function preparerFichier(fichier) {
 }
 
 // Image courante du viseur, à la résolution réelle de la piste (TECH §1).
-export async function capturerVideo(video) {
-  const canvas = canvasDe(video, video.videoWidth, video.videoHeight)
+// Caméra avant : la photo est enregistrée en miroir, comme le viseur
+// (choix du 2026-12-07 ; TECH.md demandait l'inverse).
+export async function capturerVideo(video, { miroir = false } = {}) {
+  const canvas = canvasDe(video, video.videoWidth, video.videoHeight, miroir)
   const sortie = await encoder(canvas, canvas.width, canvas.height)
   return { id: crypto.randomUUID(), ...sortie, takenAt: new Date().toISOString() }
 }

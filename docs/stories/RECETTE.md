@@ -22,6 +22,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
 
 - [ ] **1.1** Toucher « + » › Prendre une photo › 2 photos › Suivant › écrire une légende › « Partager les 2 ».
   Attendu : retour immédiat à l'écran, puis le bandeau « Envoi des moments… » avec « 1 sur 2 », puis « 2 moments partagés avec … ». Ton avatar prend un anneau crème.
+- [ ] **1.1 bis** Avec la caméra avant, prendre un selfie. Attendu : dans l'aperçu puis dans la story, la photo est dans le même sens que dans le viseur (le texte d'un t-shirt apparaît à l'envers, comme dans un miroir).
 - [ ] **1.2** Refaire un partage de 3 photos, et verrouiller l'iPhone pendant le bandeau d'envoi. Le déverrouiller.
   Attendu : l'envoi reprend ou est terminé. Aucun moment en double, aucun moment perdu.
 

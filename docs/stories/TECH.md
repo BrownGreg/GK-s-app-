@@ -16,7 +16,7 @@ const stream = await navigator.mediaDevices.getUserMedia({
 });
 // <video autoplay playsinline muted> obligatoire sur iOS
 ```
-- **Bascule avant/arrière** : stopper toutes les pistes, puis rappeler `getUserMedia` avec l'autre `facingMode`. Afficher le viseur de la caméra avant en miroir (`scaleX(-1)`), mais **pas** la photo capturée.
+- **Bascule avant/arrière** : stopper toutes les pistes, puis rappeler `getUserMedia` avec l'autre `facingMode`. Afficher le viseur de la caméra avant en miroir (`scaleX(-1)`), et enregistrer la photo capturée en miroir elle aussi, telle que vue dans le viseur (changé le 2026-12-07 à la demande de Grégory ; à l'origine, la photo n'était pas inversée).
 - **Capture** : `canvas.drawImage(video, …)` à la résolution réelle de la piste (`videoWidth`/`videoHeight`), puis `canvas.toBlob('image/jpeg', 0.85)`. `ImageCapture.takePhoto()` n'existe pas dans Safari : ne pas l'utiliser.
 - **Torche** : `track.getCapabilities?.().torch`, puis `track.applyConstraints({ advanced: [{ torch: true }] })`. « Auto » = torche allumée au moment de la capture seulement, sur l'arrière. Si `torch` est absent, le bouton est masqué.
 - **Erreurs** : se baser sur `err.name` (tableau de SPEC §4b).
