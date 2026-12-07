@@ -1,0 +1,116 @@
+// Logique pure des Moments (sans React ni Supabase), testée à part.
+//
+// Forme d'un moment côté UI (produite par storiesRepo) :
+//   { id, couple_id, author_id, batch_id, storage_path, width, height,
+//     caption, taken_at, posted_at, local_day, position,
+//     vues:      [{ profil_id, seen_at }],
+//     reactions: [{ profil_id, emoji }],      // même forme que les messages du jour
+//     mots:      [{ id, auteur, texte, cree_le }] }
+
+import { jourLocal } from './store'
+import { EMOJIS_REACTION } from './messagesJourLogic'
+
+export const DUREE_VISIBLE_MS = 24 * 60 * 60 * 1000
+
+// SPEC §7a : 6 emojis, le même jeu que le message du jour (ses 6 premiers).
+export const EMOJIS_MOMENTS = EMOJIS_REACTION.slice(0, 6)
+
+// Seuil à partir duquel l'anneau devient un cercle plein (SPEC §2).
+export const SEGMENTS_MAX = 9
+
+export function cheminStorage(coupleId, auteurId, momentId) {
+  return `${coupleId}/${auteurId}/${momentId}.jpg`
+}
+
+// Début de la fenêtre de 24 h glissantes, en ISO (pour la requête du fil).
+export function debutFenetre(maintenant = new Date()) {
+  return new Date(maintenant.getTime() - DUREE_VISIBLE_MS).toISOString()
+}
+
+export function estActif(moment, maintenant = new Date()) {
+  return new Date(moment.posted_at).getTime() > maintenant.getTime() - DUREE_VISIBLE_MS
+}
+
+export function filtrerActifs(moments, maintenant = new Date()) {
+  return moments.filter((m) => estActif(m, maintenant))
+}
+
+// Délai (ms) avant que le prochain moment ne sorte du fil, ou null.
+export function delaiProchaineExpiration(moments, maintenant = new Date()) {
+  const delais = moments
+    .map((m) => new Date(m.posted_at).getTime() + DUREE_VISIBLE_MS - maintenant.getTime())
+    .filter((d) => d > 0)
+  return delais.length ? Math.min(...delais) : null
+}
+
+// Ordre de lecture : chronologique, puis position dans le lot.
+export function comparerMoments(a, b) {
+  return (new Date(a.posted_at) - new Date(b.posted_at)) || (a.position - b.position) || (a.id < b.id ? -1 : 1)
+}
+
+export function momentsDe(moments, auteurId) {
+  return moments.filter((m) => m.author_id === auteurId).sort(comparerMoments)
+}
+
+export function vuLe(moment, profilId) {
+  return moment.vues?.find((v) => v.profil_id === profilId)?.seen_at || null
+}
+
+// « Vu » signifie toujours « vu par l'autre » (SPEC §1).
+export function vuParPartenaireLe(moment) {
+  return moment.vues?.find((v) => v.profil_id !== moment.author_id)?.seen_at || null
+}
+
+// État de l'anneau d'une story, vue par `spectateurId`.
+// segments : un booléen « vu » par moment, dans l'ordre chronologique.
+export function etatAnneau(moments, spectateurId) {
+  const segments = [...moments].sort(comparerMoments).map((m) => !!vuLe(m, spectateurId))
+  const vus = segments.filter(Boolean).length
+  const etat = segments.length === 0 ? 'aucune'
+    : vus === segments.length ? 'vue'
+      : vus === 0 ? 'nonvue'
+        : 'partielle'
+  return { etat, total: segments.length, vus, nonVus: segments.length - vus, segments, plein: segments.length >= SEGMENTS_MAX }
+}
+
+// La visionneuse s'ouvre sur le premier moment non vu, sinon le premier.
+export function indexPremierNonVu(moments, spectateurId) {
+  const i = moments.findIndex((m) => !vuLe(m, spectateurId))
+  return i === -1 ? 0 : i
+}
+
+// SPEC §1 : taken_at si la photo a été prise le jour local de la publication,
+// sinon posted_at (une vieille photo de la galerie n'affiche pas une heure
+// trompeuse). Le jour de prise est calculé dans le fuseau de l'appareil.
+export function heureAffichee(moment) {
+  if (moment.taken_at && jourLocal(new Date(moment.taken_at)) === moment.local_day) return moment.taken_at
+  return moment.posted_at
+}
+
+// Archive : { 'AAAA-MM-JJ': [moments du jour, triés] }
+export function momentsParJour(moments) {
+  const parJour = {}
+  for (const m of moments) (parJour[m.local_day] ||= []).push(m)
+  for (const jour of Object.keys(parJour)) parJour[jour].sort(comparerMoments)
+  return parJour
+}
+
+// Mise à jour optimiste : marque `momentId` comme vu par `profilId`.
+export function avecVue(moments, momentId, profilId, seenAt = new Date().toISOString()) {
+  return moments.map((m) => {
+    if (m.id !== momentId || vuLe(m, profilId)) return m
+    return { ...m, vues: [...(m.vues || []), { profil_id: profilId, seen_at: seenAt }] }
+  })
+}
+
+// Normalise une ligne du SDK (relations imbriquées) vers la forme UI.
+export function normaliserMoment({ story_views: vues, story_reactions: reactions, story_replies: mots, ...m }) {
+  return {
+    ...m,
+    vues: (vues || []).map((v) => ({ profil_id: v.viewer_id, seen_at: v.seen_at })),
+    reactions: (reactions || []).map((r) => ({ profil_id: r.user_id, emoji: r.emoji })),
+    mots: (mots || [])
+      .map((r) => ({ id: r.id, auteur: r.author_id, texte: r.body, cree_le: r.created_at }))
+      .sort((a, b) => new Date(a.cree_le) - new Date(b.cree_le))
+  }
+}
