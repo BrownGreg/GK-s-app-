@@ -141,6 +141,8 @@ for (const largeur of [320, 246]) {
     test('barre d’entrée, « Rien aujourd’hui », feuille Source, aperçu, bandeau', async ({ page, context }) => {
       await page.goto('/?demo-moments=aucune')
       expect(await textesTronques(page, '.barre-moments')).toEqual([])
+      expect(await textesTronques(page, '.tabbar')).toEqual([])
+      await expect(page.locator('nav').getByRole('button', { name: 'Assistant' })).toBeVisible()
       // La barre d'onglets ne décale plus l'app (sinon les feuilles sortent de l'écran).
       expect(await page.locator('.app').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
       await page.getByRole('button', { name: 'Kim, no moments today' }).click()

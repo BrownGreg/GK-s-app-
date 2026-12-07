@@ -350,6 +350,15 @@ input, textarea, select { font-family: inherit; font-size: 16px; }
 }
 
 .tabbar svg { width: 22px; height: 22px; }
+/* Écran étroit (320 px zoomé à 130 % ≈ 246 px) : 6 libellés ne tiennent
+   pas ; icônes seules, le libellé reste le nom accessible du bouton. */
+@media (max-width: 299px) {
+  .tabbar { left: 8px; right: 8px; }
+  .tabbar__libelle {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
 
 .tabbar .badge {
   position: absolute;

@@ -115,7 +115,7 @@ export function BarreOnglets({ actif, onChange, aFaire, requetes }) {
           aria-current={actif === o.cle ? 'page' : undefined}
         >
           {o.icone}
-          {o.libelle}
+          <span className="tabbar__libelle">{o.libelle}</span>
           {o.badge > 0 && actif !== o.cle && <span className="badge">{o.badge}</span>}
         </button>
       ))}
