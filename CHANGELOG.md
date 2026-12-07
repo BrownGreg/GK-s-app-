@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-07 — Messages du jour archivés, réactions, notifications groupées
+
+- **Message du jour archivé** : chaque message est rangé à sa date dans le
+  calendrier (petit point doré sur le jour). Toucher un jour affiche les
+  messages des deux, et « N versions » déplie chaque modification avec son
+  heure. L'historique est écrit par la base (trigger), pas par l'app : il
+  ne peut pas être réécrit, et les jours passés ne sont plus modifiables.
+  Accès direct depuis le Profil : « Messages précédents → ».
+- **Réactions** : sur le message de l'autre, ♡ en un tap, double-tap sur la
+  bulle pour un ❤️, ou « ☺︎+ » pour choisir un autre emoji. Une réaction par
+  personne, remplaçable ; elle s'affiche en pastille sur la bulle, et
+  l'auteur·e voit « {prénom} a réagi ❤️ » sous son message (+ notification).
+- **Notifications moins envahissantes** :
+  - un lot de photos ajoutées d'un coup = une seule notification
+    (« 20 nouvelles photos ») au lieu d'une par photo ;
+  - les notifications d'un même sujet (photos d'une envie, avis, message du
+    jour modifié, réaction) se remplacent sur le téléphone au lieu de
+    s'empiler, sans re-sonner si la précédente est encore affichée.
+
+À faire : réexécuter `supabase/schema.sql` (nouvelles tables
+`messages_jour`, `messages_jour_versions`, `messages_jour_reactions` ; les
+messages existants sont repris) puis redéployer la fonction
+(`npx supabase functions deploy notifier-partenaire`).
+
 ## 2026-11-28 — Humeur retirable, plus de couleurs, notifications diagnosticables
 
 - **Humeur** : toucher l'humeur active la retire ; un bouton « × Retirer mon

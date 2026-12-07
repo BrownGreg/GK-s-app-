@@ -10,7 +10,7 @@ import { IconeLoupe } from '../components/Commun'
 // et on l'inverse en CSS pour retrouver l'ambiance bleu nuit, sans clé ni compte.
 const STYLE = 'https://tiles.openfreemap.org/styles/positron'
 
-export default function CarteEcran({ items, onOuvrir, onAjouterIci }) {
+export default function CarteEcran({ items, onOuvrir, onAjouterIci, barreMoments }) {
   const { t } = useLangue()
   const conteneur = useRef(null)
   const carte = useRef(null)
@@ -89,7 +89,9 @@ export default function CarteEcran({ items, onOuvrir, onAjouterIci }) {
     <div className="screen screen--flush">
       <div className="carte" ref={conteneur} />
 
-      <div className="map-search">
+      {barreMoments}
+
+      <div className={`map-search${barreMoments ? ' map-search--sous-moments' : ''}`}>
         <div style={{ position: 'relative' }}>
           <IconeLoupe />
           <input

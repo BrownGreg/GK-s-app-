@@ -7,21 +7,13 @@ const NOMS_APP = ['Nous deux', 'Wtd (what to do 😂)', "GK's app"]
 const nomApp = NOMS_APP[Math.floor(Math.random() * NOMS_APP.length)]
 document.title = nomApp
 
-// `pastille` : quelque chose attend dans le profil (une capsule à ouvrir).
-export function BoutonProfil({ avatarUrl, onClick, pastille = false }) {
-  const { t } = useLangue()
-  return (
-    <button className={`header__profil${pastille ? ' header__profil--pastille' : ''}`} onClick={onClick} title={t('votre_profil')} aria-label={t('votre_profil')}>
-      {avatarUrl ? <img src={avatarUrl} alt="" /> : <IconeProfil />}
-    </button>
-  )
-}
-
-export function Entete({ phrase, onEditPhrase, avatarUrl, pastilleProfil, onOuvrirProfil }) {
+// `barreMoments` : « + », avatars et anneaux (MomentsEntree.jsx), en haut
+// de chaque onglet.
+export function Entete({ phrase, onEditPhrase, barreMoments }) {
   const { t } = useLangue()
   return (
     <header className="header">
-      {onOuvrirProfil && <BoutonProfil avatarUrl={avatarUrl} pastille={pastilleProfil} onClick={onOuvrirProfil} />}
+      {barreMoments}
       {onEditPhrase && (
         <button
           className="header__phrase"
@@ -123,7 +115,7 @@ export function BarreOnglets({ actif, onChange, aFaire, requetes }) {
           aria-current={actif === o.cle ? 'page' : undefined}
         >
           {o.icone}
-          {o.libelle}
+          <span className="tabbar__libelle">{o.libelle}</span>
           {o.badge > 0 && actif !== o.cle && <span className="badge">{o.badge}</span>}
         </button>
       ))}
@@ -146,7 +138,7 @@ export function IconeCoeur() {
   )
 }
 
-function IconeProfil() {
+export function IconeProfil() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="8.3" r="3.4" {...trait} />

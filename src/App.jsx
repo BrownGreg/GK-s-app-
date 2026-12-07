@@ -1,11 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
-import { store, isRemote } from './lib/store'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { store, isRemote, jourLocal } from './lib/store'
 import { supabase } from './lib/supabase'
 import { useLangue } from './lib/i18n'
 import { BarreOnglets } from './components/Commun'
 import { FicheEnvie, FormulaireEnvie } from './components/Panneaux'
 import { FicheSouhait, FormulaireSouhait } from './components/Souhaits'
-import { PanneauCalendrier } from './components/Calendrier'
 import ProfilEcran from './screens/ProfilEcran'
 // MapLibre pèse lourd : on ne le charge qu'à l'ouverture de l'onglet Carte.
 const CarteEcran = lazy(() => import('./screens/CarteEcran'))
@@ -19,6 +18,33 @@ import AssistantEcran from './screens/AssistantEcran'
 import CapsulesEcran from './screens/CapsulesEcran'
 import { compterAOuvrir, delaiProchaineOuverture } from './lib/capsulesLogic'
 import ConnexionEcran from './screens/ConnexionEcran'
+import { BarreMoments, FeuilleRienAujourdhui } from './components/MomentsEntree'
+import { useStories } from './lib/useStories'
+import { storiesRepo, transportEnvoi } from './lib/storiesRepo'
+import { creerFileEnvoi } from './lib/fileEnvoi'
+import { indexPremierNonVu } from './lib/storiesLogic'
+import { useSigne } from './lib/useSigne'
+import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
+// La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
+const CameraMoments = lazy(() => import('./components/CameraMoments'))
+const ApercuMoments = lazy(() => import('./components/ApercuMoments'))
+const StoryViewer = lazy(() => import('./components/StoryViewer'))
+// Moments : ce qui ne sert qu'après un geste (« + », un envoi) est chargé à la
+// demande, pour tenir le budget de l'onglet initial (ACCEPTANCE §7).
+// Ils sont préchargés au repos : partager doit marcher hors ligne, même
+// sans service worker (premier lancement, Safari non installé).
+const chargerSource = () => import('./components/FeuilleSource')
+const chargerBandeau = () => import('./components/BandeauEnvoi')
+const chargerPreparation = () => import('./lib/preparerImage')
+const FeuilleSource = lazy(() => chargerSource().then((m) => ({ default: m.FeuilleSource })))
+const BandeauEnvoi = lazy(() => chargerBandeau().then((m) => ({ default: m.BandeauEnvoi })))
+function prechargerMoments() {
+  const go = () => Promise.all([chargerSource(), chargerBandeau(), chargerPreparation()]).catch(() => {})
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 3000 })
+  else setTimeout(go, 1500)
+}
+// Calendrier (et archive des Moments) : chargé à l'ouverture.
+const PanneauCalendrier = lazy(() => import('./components/Calendrier').then((m) => ({ default: m.PanneauCalendrier })))
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -41,7 +67,7 @@ export default function App() {
   const [formulaireSouhait, setFormulaireSouhait] = useState(null) // null | 'nouveau' | souhait à éditer
   const [message, setMessage] = useState('')
   const [profilOuvert, setProfilOuvert] = useState(false)
-  const [calendrierOuvert, setCalendrierOuvert] = useState(false)
+  const [calendrierOuvert, setCalendrierOuvert] = useState(null) // null | { depuisProfil }
   const [partenaire, setPartenaire] = useState(null)
 
   /* ---------- Session ---------- */
@@ -147,6 +173,124 @@ export default function App() {
     store.partenaire(profil.couple_id).then(setPartenaire).catch(() => setPartenaire(null))
   }, [profil?.couple_id, profilOuvert])
 
+  /* ---------- Moments (stories) ---------- */
+
+  // Démo des états de l'anneau, en développement seulement (?demo-moments=…).
+  const demoMoments = useMemo(() => {
+    if (!import.meta.env.DEV || !profil?.id) return null
+    const etats = lireDemoMoments()
+    return etats ? creerDemoMoments(etats, profil) : null
+  }, [profil?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const partenaireMoments = demoMoments?.partenaire ?? partenaire
+  const moments = useStories({
+    profil, partenaire: partenaireMoments, actif: !!profil?.couple_id, repo: demoMoments?.repo ?? storiesRepo
+  })
+  const signe = useSigne(profil, t)
+  const [rienOuvert, setRienOuvert] = useState(false)
+  const [capture, setCapture] = useState(null) // null | 'source' | 'camera'
+  // Aperçu ouvert : { photos, batchId? } (batchId = lot en échec rouvert).
+  const [lotMoments, setLotMoments] = useState(null)
+
+  // File d'envoi persistée (IndexedDB) ; en démo, elle range dans la démo.
+  const fileEnvoi = useMemo(() => creerFileEnvoi({
+    transport: demoMoments ? demoMoments.transport : transportEnvoi
+  }), [demoMoments])
+  const envoi = useSyncExternalStore(fileEnvoi.abonner, fileEnvoi.instantane)
+  const miniaturesLots = useRef(new Map()) // batchId -> URL de la 1re photo
+  const { recharger: rechargerMoments } = moments
+  useEffect(() => {
+    if (!profil?.couple_id) return
+    fileEnvoi.demarrer()
+    const relancer = () => fileEnvoi.relancer()
+    const auRetour = () => document.visibilityState === 'visible' && relancer()
+    window.addEventListener('online', relancer)
+    window.addEventListener('offline', relancer) // met à jour l'état « hors ligne »
+    document.addEventListener('visibilitychange', auRetour)
+    const arreter = fileEnvoi.ecouterEvenements((e) => {
+      if (e.type === 'moment' || e.type === 'termine') rechargerMoments()
+      if (e.type === 'refuse') signaler(t(e.cle))
+    })
+    return () => {
+      arreter()
+      window.removeEventListener('online', relancer)
+      window.removeEventListener('offline', relancer)
+      document.removeEventListener('visibilitychange', auRetour)
+    }
+  }, [fileEnvoi, profil?.couple_id, rechargerMoments]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ouvrirSource = useCallback(() => setCapture('source'), [])
+  // Visionneuse : { auteurId, depart } ; s'ouvre sur le premier non vu.
+  const [story, setStory] = useState(null)
+  const voirStory = (auteurId, momentId = null) => {
+    const deMoi = auteurId === profil.id
+    const liste = deMoi ? moments.maStory : moments.storyPartenaire
+    if (!liste.length) return
+    const cible = momentId ? liste.findIndex((m) => m.id === momentId) : -1
+    if (cible >= 0) { setStory({ auteurId, depart: cible, ouverture: Date.now() }); return }
+    // `ouverture` : clé de montage ; rouvrir pendant l'animation de sortie
+    // donne une nouvelle visionneuse que l'ancienne ne referme pas.
+    setStory({ auteurId, depart: deMoi ? 0 : indexPremierNonVu(liste, profil.id), ouverture: Date.now() })
+  }
+
+  // Lien profond `?moments=<auteur>` (notification) ou message du service
+  // worker : ouvre la story de l'auteur dès que le fil est chargé. Story
+  // expirée entre-temps : on ne fait rien.
+  const [lienMoments, setLienMoments] = useState(() => new URLSearchParams(window.location.search).get('moments'))
+  useEffect(() => {
+    const sw = navigator.serviceWorker
+    if (!sw) return
+    const recevoir = (e) => { if (e.data?.type === 'moments:ouvrir') setLienMoments(e.data.auteur) }
+    sw.addEventListener('message', recevoir)
+    return () => sw.removeEventListener('message', recevoir)
+  }, [])
+  useEffect(() => {
+    if (!lienMoments || !moments.charge || !profil) return
+    setLienMoments(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('moments')) {
+      url.searchParams.delete('moments')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    if (lienMoments === profil.id || lienMoments === partenaireMoments?.id) voirStory(lienMoments)
+  }, [lienMoments, moments.charge, profil, partenaireMoments]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (profil?.id) prechargerMoments() }, [profil?.id])
+
+  // Langue de l'app enregistrée au profil : story-notify écrit dans celle-ci.
+  useEffect(() => {
+    if (isRemote && profil?.id) store.majLangue(langue).catch(() => {})
+  }, [langue, profil?.id])
+
+  // Galerie ou appareil photo natif : préparation, puis aperçu.
+  const preparerLot = async (fichiers) => {
+    setCapture(null)
+    const { placesRestantes, preparerFichier } = await chargerPreparation()
+    const actifs = moments.maStory.length
+    const dispo = placesRestantes({ dansLeLot: 0, actifs })
+    if (fichiers.length > dispo) signaler(dispo < 10 ? t('moments.limit.active') : t('moments.limit.batch'))
+    const lot = []
+    for (const f of fichiers.slice(0, dispo)) {
+      try { lot.push(await preparerFichier(f)) } catch { signaler(t('moments.error.unreadable')) }
+    }
+    if (lot.length) setLotMoments({ photos: lot })
+  }
+
+  // « Partager » : le lot part dans la file, retour immédiat à l'écran d'origine.
+  const partagerLot = (photos) => {
+    const enEchec = lotMoments?.batchId
+    setLotMoments(null)
+    if (enEchec) { fileEnvoi.majLot(enEchec, photos); return }
+    const batchId = crypto.randomUUID()
+    if (photos[0]?.miniature) miniaturesLots.current.set(batchId, photos[0].miniature)
+    fileEnvoi.ajouterLot({ batchId, coupleId: profil.couple_id, authorId: profil.id, localDay: jourLocal(), photos })
+  }
+  const rouvrirLotEnEchec = async (batchId) => {
+    const photos = await fileEnvoi.photosDuLot(batchId)
+    if (photos.length) setLotMoments({ photos, batchId })
+  }
+  // Un seul bandeau : l'échec d'abord, puis l'envoi en cours, puis le succès.
+  const lotAffiche = ['echec', 'envoi', 'attente', 'succes'].map((st) => envoi.lots.find((l) => l.statut === st)).find(Boolean)
+  const lotEnCours = envoi.lots.find((l) => l.statut === 'envoi' || l.statut === 'attente')
+
   function signaler(texte) {
     setMessage(texte)
     setTimeout(() => setMessage(''), 3600)
@@ -176,7 +320,7 @@ export default function App() {
       await store.modifier(id, patch)
       if (patch.avis) {
         const titre = items.find((i) => i.id === id)?.titre || ''
-        store.envoyerNotification(t('notif_nouveau_commentaire'), titre)
+        store.envoyerNotification(t('notif_nouveau_commentaire'), titre, `avis-${id}`)
       }
     } catch {
       signaler(t('modif_non_enregistree'))
@@ -205,17 +349,24 @@ export default function App() {
   // sur la liste actuelle). On ne fait ici que répercuter l'ajout dans l'état React, via des
   // mises à jour fonctionnelles : lire `items`/`fiche` depuis leur closure serait périmé dès
   // qu'on ajoute plusieurs photos à la suite (sélection multiple), puisque React n'a pas
-  // forcément re-rendu entre deux appels.
+  // forcément re-rendu entre deux appels. Pas de notification ici : voir notifierPhotos.
   const ajouterPhoto = async (id, dataUrl) => {
     const url = await store.ajouterPhoto(id, dataUrl)
-    let titre = ''
-    setItems((liste) => liste.map((i) => {
-      if (i.id !== id) return i
-      titre = i.titre
-      return { ...i, photos: [...(i.photos || []), url] }
-    }))
+    setItems((liste) => liste.map((i) => (i.id === id ? { ...i, photos: [...(i.photos || []), url] } : i)))
     setFiche((f) => (f && f.id === id ? { ...f, photos: [...(f.photos || []), url] } : f))
-    store.envoyerNotification(t('notif_nouvelle_photo'), titre)
+  }
+
+  // Une seule notification par lot de photos (sélection multiple), pas une
+  // par photo ; et un même tag par envie, pour qu'un second lot remplace la
+  // notification précédente au lieu de s'empiler.
+  const notifierPhotos = (id, nombre) => {
+    if (nombre < 1) return
+    const titre = items.find((i) => i.id === id)?.titre || ''
+    store.envoyerNotification(
+      nombre === 1 ? t('notif_nouvelle_photo') : t('notif_nouvelles_photos', { n: nombre }),
+      titre,
+      `photos-${id}`
+    )
   }
 
   const supprimerPhoto = async (id, url) => {
@@ -434,15 +585,6 @@ export default function App() {
     try { await store.majHumeur(humeur, image) } catch { /* pas critique, on retentera au prochain changement */ }
   }
 
-  const editerMessageJour = async (message) => {
-    const message_jour_le = new Date().toISOString().slice(0, 10)
-    setProfil((p) => ({ ...p, message_jour: message, message_jour_le }))
-    try {
-      await store.majMessageJour(message)
-      if (message.trim()) store.envoyerNotification(t('notif_nouveau_message'), message.trim())
-    } catch { /* pas critique, on retentera au prochain changement */ }
-  }
-
   /* ---------- Rendu ---------- */
 
   if (chargement) return <div className="gate"><p>{t('un_instant')}</p></div>
@@ -456,6 +598,28 @@ export default function App() {
   const souhaitOuvert = ficheSouhait ? souhaits.find((s) => s.id === ficheSouhait) : null
   const restants = sorties.filter((i) => !i.fait).length
 
+  const actionsMoments = {
+    onAjouter: ouvrirSource,
+    onVoirPartenaire: () => voirStory(partenaireMoments.id),
+    onVoirMoi: () => voirStory(profil.id),
+    onVoirMoment: (moment) => voirStory(moment.author_id, moment.id),
+    onRienAujourdhui: () => setRienOuvert(true)
+  }
+  const barreMoments = (flottante = false) => (
+    <BarreMoments
+      profil={profil}
+      partenaire={partenaireMoments}
+      anneauPartenaire={moments.anneauPartenaire}
+      anneauMoi={moments.anneauMoi}
+      progressionEnvoi={lotEnCours ? Math.max(0.04, lotEnCours.progression) : null}
+      echecEnvoi={envoi.lots.some((l) => l.statut === 'echec')}
+      pastilleProfil={capsulesAOuvrir > 0}
+      onOuvrirProfil={() => setProfilOuvert(true)}
+      flottante={flottante}
+      {...actionsMoments}
+    />
+  )
+
   return (
     <div className="app">
       {onglet === 'carte' && (
@@ -464,6 +628,7 @@ export default function App() {
             items={sorties}
             onOuvrir={setFiche}
             onAjouterIci={(lieu) => setFormulaire({ lieu })}
+            barreMoments={barreMoments(true)}
           />
         </Suspense>
       )}
@@ -472,9 +637,7 @@ export default function App() {
           items={sorties}
           phrase={profil.phrase_perso}
           onEditPhrase={editerPhrase}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
           onOuvrir={setFiche}
           onBasculer={basculer}
         />
@@ -484,10 +647,8 @@ export default function App() {
           items={sorties}
           onOuvrir={setFiche}
           onBasculer={basculer}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
-          onOuvrirCalendrier={() => setCalendrierOuvert(true)}
+          barreMoments={barreMoments()}
+          onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: false })}
         />
       )}
       {onglet === 'wishlist' && (
@@ -496,9 +657,7 @@ export default function App() {
           profil={profil}
           partenaire={partenaire}
           onOuvrir={(s) => setFicheSouhait(s.id)}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
       {onglet === 'requests' && (
@@ -514,16 +673,12 @@ export default function App() {
           onCreerRequete={creerRequete}
           onAcheter={acheterArticle}
           onOuvrirBoutique={() => setBoutiqueOuverte('partenaire')}
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
       {onglet === 'assistant' && (
         <AssistantEcran
-          avatarUrl={profil.avatar_url}
-          pastilleProfil={capsulesAOuvrir > 0}
-          onOuvrirProfil={() => setProfilOuvert(true)}
+          barreMoments={barreMoments()}
         />
       )}
 
@@ -546,6 +701,7 @@ export default function App() {
           onEditer={setEdition}
           onSupprimer={supprimer}
           onAjouterPhoto={ajouterPhoto}
+          onPhotosAjoutees={notifierPhotos}
           onSupprimerPhoto={supprimerPhoto}
         />
       )}
@@ -595,9 +751,13 @@ export default function App() {
           onAvatar={editerAvatar}
           onPrenom={editerPrenom}
           onHumeur={editerHumeur}
-          onMessageJour={editerMessageJour}
+          onOuvrirCalendrier={() => setCalendrierOuvert({ depuisProfil: true })}
           capsules={capsules}
           onOuvrirCapsules={() => setCapsulesOuvertes(true)}
+          moments={moments}
+          partenaireMoments={partenaireMoments}
+          actionsMoments={actionsMoments}
+          signe={signe}
         />
       )}
 
@@ -646,10 +806,110 @@ export default function App() {
 
 
       {calendrierOuvert && (
-        <PanneauCalendrier
-          items={sorties}
-          onFermer={() => setCalendrierOuvert(false)}
-          onOuvrir={(item) => { setCalendrierOuvert(false); setFiche(item) }}
+        <Suspense fallback={null}>
+          <PanneauCalendrier
+            items={sorties}
+            profil={profil}
+            // Depuis le Profil : ouvert sur aujourd'hui, par-dessus l'écran Profil.
+            jourInitial={calendrierOuvert.depuisProfil ? new Date() : null}
+            auDessus={calendrierOuvert.depuisProfil}
+            onFermer={() => setCalendrierOuvert(null)}
+            onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
+            partenaire={partenaireMoments}
+            repoMoments={demoMoments ? demoMoments.repo : storiesRepo}
+          />
+        </Suspense>
+      )}
+
+      {capture === 'source' && (
+        <Suspense fallback={null}>
+          <FeuilleSource
+            partenaire={partenaireMoments}
+            onCamera={() => setCapture('camera')}
+            onFichiers={preparerLot}
+            onFermer={() => setCapture(null)}
+          />
+        </Suspense>
+      )}
+
+      {capture === 'camera' && (
+        <Suspense fallback={null}>
+          <CameraMoments
+            partenaire={partenaireMoments}
+            actifs={moments.maStory.length}
+            onSuivant={(lot) => { setCapture(null); if (lot.length) setLotMoments({ photos: lot }) }}
+            onFermer={() => setCapture(null)}
+          />
+        </Suspense>
+      )}
+
+      {lotMoments && (
+        <Suspense fallback={null}>
+          <ApercuMoments
+            key={lotMoments.batchId || 'nouveau'}
+            photos={lotMoments.photos}
+            partenaire={partenaireMoments}
+            actifs={moments.maStory.length}
+            libelleEnvoi={lotMoments.batchId ? t('moments.upload.retry') : null}
+            onPartager={partagerLot}
+            onAbandonner={() => {
+              if (lotMoments.batchId) fileEnvoi.annuler(lotMoments.batchId)
+              setLotMoments(null)
+            }}
+            onVide={() => {
+              if (lotMoments.batchId) fileEnvoi.annuler(lotMoments.batchId)
+              setLotMoments(null)
+              setCapture('source')
+            }}
+          />
+        </Suspense>
+      )}
+
+      {story && (
+        <Suspense fallback={null}>
+          <StoryViewer
+            key={story.ouverture}
+            mode={story.auteurId === profil.id ? 'own' : 'partner'}
+            moments={story.auteurId === profil.id ? moments.maStory : moments.storyPartenaire}
+            depart={story.depart}
+            auteur={story.auteurId === profil.id ? profil : partenaireMoments}
+            partenaire={partenaireMoments}
+            profilId={profil.id}
+            urlsSignees={moments.urlsSignees}
+            onMarquerVu={moments.marquerVu}
+            onReagir={moments.reagir}
+            onRepondre={moments.repondre}
+            onSupprimer={moments.supprimer}
+            onAjouter={() => { setStory(null); ouvrirSource() }}
+            onOuvrirProfil={() => { setStory(null); setProfilOuvert(true) }}
+            onFermer={() => setStory((s) => (s?.ouverture === story.ouverture ? null : s))}
+          />
+        </Suspense>
+      )}
+
+      {lotAffiche && !lotMoments && capture !== 'camera' && (
+        <Suspense fallback={null}>
+          <BandeauEnvoi
+            key={lotAffiche.batchId + lotAffiche.statut}
+            lot={lotAffiche}
+            partenaire={partenaireMoments}
+            miniature={miniaturesLots.current.get(lotAffiche.batchId)}
+            onAnnuler={() => fileEnvoi.annuler(lotAffiche.batchId)}
+            onReessayer={() => fileEnvoi.relancer()}
+            onVoir={() => rouvrirLotEnEchec(lotAffiche.batchId)}
+            onVoirStory={actionsMoments.onVoirMoi}
+            onFermer={() => fileEnvoi.oublierSucces(lotAffiche.batchId)}
+          />
+        </Suspense>
+      )}
+
+      {rienOuvert && partenaireMoments && (
+        <FeuilleRienAujourdhui
+          partenaire={partenaireMoments}
+          signeEnvoye={signe.signeEnvoye}
+          onSigne={signe.envoyerSigne}
+          onPartager={() => { setRienOuvert(false); ouvrirSource() }}
+          onFermer={() => setRienOuvert(false)}
         />
       )}
 

@@ -21,7 +21,7 @@ create table if not exists profils (
   humeur            text, -- id d'une humeur (prédéfinie ou perso), visible par le/la partenaire.
   humeur_le         date,
   humeur_image_url  text, -- photo ou GIF facultatif associé à l'humeur du jour.
-  message_jour      text, -- petit mot à l'attention du/de la partenaire, pour la journée.
+  message_jour      text, -- obsolète : remplacé par la table messages_jour (historique).
   message_jour_le   date,
   points            integer not null default 0, -- quêtes (requêtes) validées ; ce qu'ils débloquent reste à définir (V3).
   couple_id         uuid references couples on delete set null,
@@ -667,6 +667,139 @@ drop policy if exists capsules_suppression on capsules;
 create policy capsules_suppression on capsules for delete
   using (auteur = auth.uid() and ouvre_le > now());
 
+-- -------------------------------------------------------- messages du jour
+-- Un message par personne et par jour (`jour` = date locale de l'auteur·e,
+-- envoyée par le client). Chaque écriture du texte est archivée dans
+-- messages_jour_versions par un trigger : l'historique ne dépend pas du
+-- client et ne peut pas être réécrit (aucune policy d'écriture dessus).
+-- On ne peut écrire que le message d'aujourd'hui (± 1 jour pour les
+-- fuseaux) : les jours passés restent figés, lisibles depuis le calendrier.
+
+create table if not exists messages_jour (
+  id        uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references couples on delete cascade,
+  auteur    uuid not null default auth.uid() references profils on delete cascade,
+  jour      date not null,
+  texte     text not null default '' check (char_length(texte) <= 280), -- '' = message retiré
+  maj_le    timestamptz not null default now(),
+  cree_le   timestamptz default now(),
+  unique (auteur, jour)
+);
+
+create index if not exists messages_jour_couple_idx on messages_jour (couple_id, jour desc);
+
+create table if not exists messages_jour_versions (
+  id         uuid primary key default gen_random_uuid(),
+  message_id uuid not null references messages_jour on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  texte      text not null,
+  cree_le    timestamptz not null default now()
+);
+
+create index if not exists messages_jour_versions_message_idx on messages_jour_versions (message_id, cree_le);
+
+-- Réaction façon Instagram : une seule par personne et par message (❤️ ou
+-- un autre emoji), remplacée si on en choisit une autre.
+create table if not exists messages_jour_reactions (
+  message_id uuid not null references messages_jour on delete cascade,
+  profil_id  uuid not null default auth.uid() references profils on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  cree_le    timestamptz not null default now(),
+  primary key (message_id, profil_id)
+);
+
+create or replace function horodater_message_jour()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.maj_le := now();
+  return new;
+end $$;
+
+-- security definer : messages_jour_versions n'a aucune policy d'écriture.
+create or replace function archiver_message_jour()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' or new.texte is distinct from old.texte then
+    insert into messages_jour_versions (message_id, couple_id, texte, cree_le)
+    values (new.id, new.couple_id, new.texte, new.maj_le);
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists messages_jour_remplir_couple on messages_jour;
+create trigger messages_jour_remplir_couple before insert on messages_jour
+for each row execute function remplir_couple();
+
+drop trigger if exists messages_jour_horodater on messages_jour;
+create trigger messages_jour_horodater before update on messages_jour
+for each row execute function horodater_message_jour();
+
+drop trigger if exists messages_jour_archiver on messages_jour;
+create trigger messages_jour_archiver after insert or update on messages_jour
+for each row execute function archiver_message_jour();
+
+drop trigger if exists messages_jour_reactions_remplir_couple on messages_jour_reactions;
+create trigger messages_jour_reactions_remplir_couple before insert on messages_jour_reactions
+for each row execute function remplir_couple();
+
+alter table messages_jour           enable row level security;
+alter table messages_jour_versions  enable row level security;
+alter table messages_jour_reactions enable row level security;
+
+drop policy if exists messages_jour_lecture on messages_jour;
+create policy messages_jour_lecture on messages_jour for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_creation on messages_jour;
+create policy messages_jour_creation on messages_jour for insert
+  with check (
+    couple_id = mon_couple() and auteur = auth.uid()
+    and jour between current_date - 1 and current_date + 1
+  );
+
+drop policy if exists messages_jour_maj on messages_jour;
+create policy messages_jour_maj on messages_jour for update
+  using (auteur = auth.uid() and jour between current_date - 1 and current_date + 1)
+  with check (couple_id = mon_couple() and auteur = auth.uid());
+
+-- Pas de policy delete : retirer son message = texte vide, l'historique reste.
+
+drop policy if exists messages_jour_versions_lecture on messages_jour_versions;
+create policy messages_jour_versions_lecture on messages_jour_versions for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_lecture on messages_jour_reactions;
+create policy messages_jour_reactions_lecture on messages_jour_reactions for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_creation on messages_jour_reactions;
+create policy messages_jour_reactions_creation on messages_jour_reactions for insert
+  with check (
+    couple_id = mon_couple() and profil_id = auth.uid()
+    and message_id in (select id from messages_jour where couple_id = mon_couple())
+  );
+
+drop policy if exists messages_jour_reactions_maj on messages_jour_reactions;
+create policy messages_jour_reactions_maj on messages_jour_reactions for update
+  using (profil_id = auth.uid())
+  with check (profil_id = auth.uid() and couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_suppression on messages_jour_reactions;
+create policy messages_jour_reactions_suppression on messages_jour_reactions for delete
+  using (profil_id = auth.uid());
+
+-- Reprise des messages écrits avant l'historique (colonnes profils.message_jour,
+-- désormais inutilisées par l'app). Rejouable : ne réécrit rien d'existant.
+insert into messages_jour (couple_id, auteur, jour, texte)
+select couple_id, id, message_jour_le, message_jour
+from profils
+where couple_id is not null and message_jour_le is not null and coalesce(message_jour, '') <> ''
+on conflict (auteur, jour) do nothing;
+
 -- --------------------------------------------------------------- temps réel
 
 do $$
@@ -694,6 +827,18 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'wishlist_articles'
   ) then
     alter publication supabase_realtime add table wishlist_articles;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages_jour'
+  ) then
+    alter publication supabase_realtime add table messages_jour;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages_jour_reactions'
+  ) then
+    alter publication supabase_realtime add table messages_jour_reactions;
   end if;
 end $$;
 

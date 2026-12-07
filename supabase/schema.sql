@@ -21,7 +21,7 @@ create table if not exists profils (
   humeur            text, -- id d'une humeur (prédéfinie ou perso), visible par le/la partenaire.
   humeur_le         date,
   humeur_image_url  text, -- photo ou GIF facultatif associé à l'humeur du jour.
-  message_jour      text, -- petit mot à l'attention du/de la partenaire, pour la journée.
+  message_jour      text, -- obsolète : remplacé par la table messages_jour (historique).
   message_jour_le   date,
   points            integer not null default 0, -- quêtes (requêtes) validées ; ce qu'ils débloquent reste à définir (V3).
   couple_id         uuid references couples on delete set null,
@@ -667,6 +667,139 @@ drop policy if exists capsules_suppression on capsules;
 create policy capsules_suppression on capsules for delete
   using (auteur = auth.uid() and ouvre_le > now());
 
+-- -------------------------------------------------------- messages du jour
+-- Un message par personne et par jour (`jour` = date locale de l'auteur·e,
+-- envoyée par le client). Chaque écriture du texte est archivée dans
+-- messages_jour_versions par un trigger : l'historique ne dépend pas du
+-- client et ne peut pas être réécrit (aucune policy d'écriture dessus).
+-- On ne peut écrire que le message d'aujourd'hui (± 1 jour pour les
+-- fuseaux) : les jours passés restent figés, lisibles depuis le calendrier.
+
+create table if not exists messages_jour (
+  id        uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references couples on delete cascade,
+  auteur    uuid not null default auth.uid() references profils on delete cascade,
+  jour      date not null,
+  texte     text not null default '' check (char_length(texte) <= 280), -- '' = message retiré
+  maj_le    timestamptz not null default now(),
+  cree_le   timestamptz default now(),
+  unique (auteur, jour)
+);
+
+create index if not exists messages_jour_couple_idx on messages_jour (couple_id, jour desc);
+
+create table if not exists messages_jour_versions (
+  id         uuid primary key default gen_random_uuid(),
+  message_id uuid not null references messages_jour on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  texte      text not null,
+  cree_le    timestamptz not null default now()
+);
+
+create index if not exists messages_jour_versions_message_idx on messages_jour_versions (message_id, cree_le);
+
+-- Réaction façon Instagram : une seule par personne et par message (❤️ ou
+-- un autre emoji), remplacée si on en choisit une autre.
+create table if not exists messages_jour_reactions (
+  message_id uuid not null references messages_jour on delete cascade,
+  profil_id  uuid not null default auth.uid() references profils on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  cree_le    timestamptz not null default now(),
+  primary key (message_id, profil_id)
+);
+
+create or replace function horodater_message_jour()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.maj_le := now();
+  return new;
+end $$;
+
+-- security definer : messages_jour_versions n'a aucune policy d'écriture.
+create or replace function archiver_message_jour()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' or new.texte is distinct from old.texte then
+    insert into messages_jour_versions (message_id, couple_id, texte, cree_le)
+    values (new.id, new.couple_id, new.texte, new.maj_le);
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists messages_jour_remplir_couple on messages_jour;
+create trigger messages_jour_remplir_couple before insert on messages_jour
+for each row execute function remplir_couple();
+
+drop trigger if exists messages_jour_horodater on messages_jour;
+create trigger messages_jour_horodater before update on messages_jour
+for each row execute function horodater_message_jour();
+
+drop trigger if exists messages_jour_archiver on messages_jour;
+create trigger messages_jour_archiver after insert or update on messages_jour
+for each row execute function archiver_message_jour();
+
+drop trigger if exists messages_jour_reactions_remplir_couple on messages_jour_reactions;
+create trigger messages_jour_reactions_remplir_couple before insert on messages_jour_reactions
+for each row execute function remplir_couple();
+
+alter table messages_jour           enable row level security;
+alter table messages_jour_versions  enable row level security;
+alter table messages_jour_reactions enable row level security;
+
+drop policy if exists messages_jour_lecture on messages_jour;
+create policy messages_jour_lecture on messages_jour for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_creation on messages_jour;
+create policy messages_jour_creation on messages_jour for insert
+  with check (
+    couple_id = mon_couple() and auteur = auth.uid()
+    and jour between current_date - 1 and current_date + 1
+  );
+
+drop policy if exists messages_jour_maj on messages_jour;
+create policy messages_jour_maj on messages_jour for update
+  using (auteur = auth.uid() and jour between current_date - 1 and current_date + 1)
+  with check (couple_id = mon_couple() and auteur = auth.uid());
+
+-- Pas de policy delete : retirer son message = texte vide, l'historique reste.
+
+drop policy if exists messages_jour_versions_lecture on messages_jour_versions;
+create policy messages_jour_versions_lecture on messages_jour_versions for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_lecture on messages_jour_reactions;
+create policy messages_jour_reactions_lecture on messages_jour_reactions for select using (couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_creation on messages_jour_reactions;
+create policy messages_jour_reactions_creation on messages_jour_reactions for insert
+  with check (
+    couple_id = mon_couple() and profil_id = auth.uid()
+    and message_id in (select id from messages_jour where couple_id = mon_couple())
+  );
+
+drop policy if exists messages_jour_reactions_maj on messages_jour_reactions;
+create policy messages_jour_reactions_maj on messages_jour_reactions for update
+  using (profil_id = auth.uid())
+  with check (profil_id = auth.uid() and couple_id = mon_couple());
+
+drop policy if exists messages_jour_reactions_suppression on messages_jour_reactions;
+create policy messages_jour_reactions_suppression on messages_jour_reactions for delete
+  using (profil_id = auth.uid());
+
+-- Reprise des messages écrits avant l'historique (colonnes profils.message_jour,
+-- désormais inutilisées par l'app). Rejouable : ne réécrit rien d'existant.
+insert into messages_jour (couple_id, auteur, jour, texte)
+select couple_id, id, message_jour_le, message_jour
+from profils
+where couple_id is not null and message_jour_le is not null and coalesce(message_jour, '') <> ''
+on conflict (auteur, jour) do nothing;
+
 -- --------------------------------------------------------------- temps réel
 
 do $$
@@ -694,6 +827,18 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'wishlist_articles'
   ) then
     alter publication supabase_realtime add table wishlist_articles;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages_jour'
+  ) then
+    alter publication supabase_realtime add table messages_jour;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'messages_jour_reactions'
+  ) then
+    alter publication supabase_realtime add table messages_jour_reactions;
   end if;
 end $$;
 
@@ -749,3 +894,415 @@ create policy photos_envoi on storage.objects for insert
 drop policy if exists photos_maj on storage.objects;
 create policy photos_maj on storage.objects for update
   using (bucket_id = 'photos' and auth.uid() is not null);
+
+-- ================================================================ moments
+-- Identique à migrations/20261207000000_moments.sql (stories à deux).
+
+
+-- ------------------------------------------------------------------ lots
+-- Un lot = un appui sur « Partager » ; sert à n'envoyer qu'une notification.
+
+create table if not exists story_batches (
+  id             uuid primary key,                -- généré côté client (idempotence)
+  couple_id      uuid not null references couples on delete cascade,
+  author_id      uuid not null default auth.uid() references profils on delete cascade,
+  expected_count smallint not null check (expected_count between 1 and 10),
+  status         text not null default 'uploading' check (status in ('uploading', 'complete', 'cancelled')),
+  created_at     timestamptz not null default now(),
+  completed_at   timestamptz,
+  notified_at    timestamptz
+);
+
+create index if not exists story_batches_auteur_idx on story_batches (author_id, notified_at desc);
+
+-- --------------------------------------------------------------- moments
+
+create table if not exists story_moments (
+  id           uuid primary key,                  -- généré côté client (retentatives idempotentes)
+  couple_id    uuid not null references couples on delete cascade,
+  author_id    uuid not null default auth.uid() references profils on delete cascade,
+  batch_id     uuid references story_batches on delete set null,
+  storage_path text not null unique,              -- {couple_id}/{author_id}/{id}.jpg
+  width        int not null check (width > 0),
+  height       int not null check (height > 0),
+  caption      text check (char_length(caption) <= 80),
+  taken_at     timestamptz not null,
+  posted_at    timestamptz not null default now(),
+  local_day    date not null,                     -- jour local de l'auteur·e à la publication
+  position     smallint not null default 0 check (position between 0 and 9),
+  -- Le chemin est imposé : une ligne ne peut pas pointer vers le fichier
+  -- d'un autre couple ou d'une autre personne.
+  constraint story_moments_chemin check (
+    storage_path = couple_id::text || '/' || author_id::text || '/' || id::text || '.jpg'
+  )
+);
+
+create index if not exists story_moments_feed_idx on story_moments (couple_id, posted_at desc);
+create index if not exists story_moments_day_idx  on story_moments (couple_id, local_day);
+create index if not exists story_moments_auteur_idx on story_moments (author_id, posted_at desc);
+
+-- ------------------------------------------------------------------ vues
+
+create table if not exists story_views (
+  moment_id uuid not null references story_moments on delete cascade,
+  viewer_id uuid not null default auth.uid() references profils on delete cascade,
+  couple_id uuid not null references couples on delete cascade,
+  seen_at   timestamptz not null default now(),
+  primary key (moment_id, viewer_id)
+);
+
+-- ------------------------------------------------------------- réactions
+-- Une par personne et par moment ; la liste d'emojis est contrôlée par l'app.
+
+create table if not exists story_reactions (
+  moment_id  uuid not null references story_moments on delete cascade,
+  user_id    uuid not null default auth.uid() references profils on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  updated_at timestamptz not null default now(),
+  primary key (moment_id, user_id)
+);
+
+-- ------------------------------------------------------------------ mots
+
+create table if not exists story_replies (
+  id         uuid primary key,                    -- généré côté client (file hors ligne)
+  moment_id  uuid not null references story_moments on delete cascade,
+  author_id  uuid not null default auth.uid() references profils on delete cascade,
+  couple_id  uuid not null references couples on delete cascade,
+  body       text not null check (char_length(body) between 1 and 280),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists story_replies_moment_idx on story_replies (moment_id, created_at);
+
+-- -------------------------------------------------------------- triggers
+
+drop trigger if exists story_batches_remplir_couple on story_batches;
+create trigger story_batches_remplir_couple before insert on story_batches
+for each row execute function remplir_couple();
+
+drop trigger if exists story_moments_remplir_couple on story_moments;
+create trigger story_moments_remplir_couple before insert on story_moments
+for each row execute function remplir_couple();
+
+drop trigger if exists story_views_remplir_couple on story_views;
+create trigger story_views_remplir_couple before insert on story_views
+for each row execute function remplir_couple();
+
+drop trigger if exists story_reactions_remplir_couple on story_reactions;
+create trigger story_reactions_remplir_couple before insert on story_reactions
+for each row execute function remplir_couple();
+
+drop trigger if exists story_replies_remplir_couple on story_replies;
+create trigger story_replies_remplir_couple before insert on story_replies
+for each row execute function remplir_couple();
+
+-- 30 moments actifs (24 h glissantes) par personne au maximum (SPEC §1).
+-- Le verrou consultatif évite que deux envois parallèles dépassent la limite.
+create or replace function limiter_moments_actifs()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('story_moments:' || new.author_id::text));
+  if (select count(*) from story_moments
+      where author_id = new.author_id and posted_at > now() - interval '24 hours') >= 30 then
+    raise exception 'limite_moments_actifs';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists story_moments_limite on story_moments;
+create trigger story_moments_limite before insert on story_moments
+for each row execute function limiter_moments_actifs();
+
+-- Réaction remplacée : on rafraîchit l'horodatage.
+create or replace function horodater_story_reaction()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists story_reactions_horodater on story_reactions;
+create trigger story_reactions_horodater before update on story_reactions
+for each row execute function horodater_story_reaction();
+
+-- ------------------------------------------------------------------- RLS
+
+alter table story_batches   enable row level security;
+alter table story_moments   enable row level security;
+alter table story_views     enable row level security;
+alter table story_reactions enable row level security;
+alter table story_replies   enable row level security;
+
+-- Lots : chacun·e gère les siens ; le couple les lit.
+drop policy if exists story_batches_lecture on story_batches;
+create policy story_batches_lecture on story_batches for select
+  using (couple_id = mon_couple());
+
+drop policy if exists story_batches_creation on story_batches;
+create policy story_batches_creation on story_batches for insert
+  with check (author_id = auth.uid() and couple_id = mon_couple());
+
+drop policy if exists story_batches_maj on story_batches;
+create policy story_batches_maj on story_batches for update
+  using (author_id = auth.uid())
+  with check (author_id = auth.uid() and couple_id = mon_couple());
+
+-- Moments : le couple lit ; seul·e l'auteur·e crée et supprime. Pas d'update.
+drop policy if exists story_moments_lecture on story_moments;
+create policy story_moments_lecture on story_moments for select
+  using (couple_id = mon_couple());
+
+drop policy if exists story_moments_creation on story_moments;
+create policy story_moments_creation on story_moments for insert
+  with check (
+    author_id = auth.uid() and couple_id = mon_couple()
+    and (batch_id is null or exists (
+      select 1 from story_batches b where b.id = batch_id and b.author_id = auth.uid()
+    ))
+  );
+
+drop policy if exists story_moments_suppression on story_moments;
+create policy story_moments_suppression on story_moments for delete
+  using (author_id = auth.uid());
+
+-- Vues : seul·e le/la partenaire de l'auteur·e marque « vu », pour soi.
+drop policy if exists story_views_lecture on story_views;
+create policy story_views_lecture on story_views for select
+  using (couple_id = mon_couple());
+
+drop policy if exists story_views_creation on story_views;
+create policy story_views_creation on story_views for insert
+  with check (
+    viewer_id = auth.uid() and couple_id = mon_couple()
+    and exists (
+      select 1 from story_moments m
+      where m.id = moment_id and m.author_id <> auth.uid() and m.couple_id = mon_couple()
+    )
+  );
+
+-- Réactions : le/la partenaire uniquement, en son nom.
+drop policy if exists story_reactions_lecture on story_reactions;
+create policy story_reactions_lecture on story_reactions for select
+  using (couple_id = mon_couple());
+
+drop policy if exists story_reactions_creation on story_reactions;
+create policy story_reactions_creation on story_reactions for insert
+  with check (
+    user_id = auth.uid() and couple_id = mon_couple()
+    and exists (
+      select 1 from story_moments m
+      where m.id = moment_id and m.author_id <> auth.uid() and m.couple_id = mon_couple()
+    )
+  );
+
+drop policy if exists story_reactions_maj on story_reactions;
+create policy story_reactions_maj on story_reactions for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and couple_id = mon_couple());
+
+drop policy if exists story_reactions_suppression on story_reactions;
+create policy story_reactions_suppression on story_reactions for delete
+  using (user_id = auth.uid());
+
+-- Mots : le/la partenaire uniquement. Ni modification ni suppression en v1
+-- (ils disparaissent avec le moment, par cascade).
+drop policy if exists story_replies_lecture on story_replies;
+create policy story_replies_lecture on story_replies for select
+  using (couple_id = mon_couple());
+
+drop policy if exists story_replies_creation on story_replies;
+create policy story_replies_creation on story_replies for insert
+  with check (
+    author_id = auth.uid() and couple_id = mon_couple()
+    and exists (
+      select 1 from story_moments m
+      where m.id = moment_id and m.author_id <> auth.uid() and m.couple_id = mon_couple()
+    )
+  );
+
+-- --------------------------------------------------------------- Storage
+-- Bucket PRIVÉ : lecture par URL signées uniquement. Ne jamais le rendre public.
+-- Chemin : {couple_id}/{author_id}/{moment_id}.jpg
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('stories', 'stories', false, 5 * 1024 * 1024, array['image/jpeg', 'image/webp'])
+on conflict (id) do update set public = false;
+
+-- Comparaison en texte (et non cast en uuid) : un nom de dossier mal formé
+-- refuse l'accès au lieu de lever une erreur.
+drop policy if exists stories_lecture on storage.objects;
+create policy stories_lecture on storage.objects for select
+  using (bucket_id = 'stories' and (storage.foldername(name))[1] = mon_couple()::text);
+
+drop policy if exists stories_envoi on storage.objects;
+create policy stories_envoi on storage.objects for insert
+  with check (
+    bucket_id = 'stories'
+    and (storage.foldername(name))[1] = mon_couple()::text
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
+
+-- Nécessaire pour l'upload avec upsert: true (retentatives idempotentes).
+drop policy if exists stories_maj on storage.objects;
+create policy stories_maj on storage.objects for update
+  using (
+    bucket_id = 'stories'
+    and (storage.foldername(name))[1] = mon_couple()::text
+    and (storage.foldername(name))[2] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'stories'
+    and (storage.foldername(name))[1] = mon_couple()::text
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
+
+drop policy if exists stories_suppression on storage.objects;
+create policy stories_suppression on storage.objects for delete
+  using (
+    bucket_id = 'stories'
+    and (storage.foldername(name))[1] = mon_couple()::text
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
+
+-- ------------------------------------------------------------ temps réel
+-- Les DELETE ne transportent que la clé primaire (RLS) : le client filtre
+-- sur les id connus.
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['story_moments', 'story_views', 'story_reactions', 'story_replies'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table %I', t);
+    end if;
+  end loop;
+end $$;
+
+-- Identique à migrations/20261207000100_moments_graphemes.sql
+
+alter table story_moments drop constraint if exists story_moments_caption_check;
+alter table story_moments add constraint story_moments_caption_check
+  check (char_length(caption) <= 400);
+
+alter table story_replies drop constraint if exists story_replies_body_check;
+alter table story_replies add constraint story_replies_body_check
+  check (char_length(body) between 1 and 1400);
+
+-- ============================================================ Moments : notifications
+-- (migration 20261207000200_moments_notifications.sql)
+-- Rejouable. Arbitrage validé : l'Edge Function `story-notify` est appelée
+-- par le client à la fin d'un lot (pas de webhook ni de pg_net).
+
+-- ------------------------------------------------------ préférences profil
+-- notif_moments : le/la destinataire peut couper ces notifications (SPEC §6).
+-- langue : langue de l'app, pour rédiger la notification dans la sienne.
+alter table profils add column if not exists notif_moments boolean not null default true;
+alter table profils add column if not exists langue text;
+alter table profils drop constraint if exists profils_langue_check;
+alter table profils add constraint profils_langue_check check (langue is null or langue in ('fr', 'en'));
+
+-- ------------------------------------- horodatages des lots tenus par le serveur
+-- La RLS laisse l'auteur·e modifier ses lots (statut). Sans ce garde-fou :
+--   * remettre notified_at à null relancerait une notification à volonté ;
+--   * completed_at viendrait de l'horloge du téléphone (règle « trop_tard »).
+create or replace function horodater_story_batch() returns trigger
+language plpgsql as $$
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      new.notified_at := null;
+      new.completed_at := case when new.status = 'complete' then now() end;
+    else
+      new.notified_at := old.notified_at;
+      new.completed_at := case
+        when new.status = 'complete' and old.status <> 'complete' then now()
+        else old.completed_at
+      end;
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists story_batches_horodatage on story_batches;
+create trigger story_batches_horodatage before insert or update on story_batches
+  for each row execute function horodater_story_batch();
+
+-- ------------------------------------------------- réservation atomique
+-- Décide si le lot `p_lot` de `p_auteur` doit notifier le/la partenaire, et
+-- le marque notifié dans la même transaction (deux lots terminés en même
+-- temps ne notifient pas deux fois : verrou par auteur·e).
+--
+-- SPEC §6 : « Si l'auteur a déjà déclenché une notification dans les 30
+-- dernières minutes, on n'en envoie pas de nouvelle. » La fenêtre part de la
+-- dernière notification ENVOYÉE (fixe), pas du dernier lot (DATA.md §5
+-- décrivait une fenêtre glissante : la SPEC prime). Un lot regroupé n'est
+-- donc pas marqué ; il ne pourra plus notifier plus tard grâce à la règle
+-- « trop_tard » (lot clos depuis plus de 30 min).
+--
+-- Renvoie { decision, auteur_prenom, n, destinataire, langue } où decision
+-- vaut envoyer | introuvable | incomplet | deja | trop_tard | anti_rafale
+-- | coupee | sans_partenaire.
+create or replace function reserver_notification_moments(p_lot uuid, p_auteur uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lot story_batches%rowtype;
+  partenaire profils%rowtype;
+  prenom text;
+  nb int;
+begin
+  perform pg_advisory_xact_lock(hashtext('notif-moments:' || p_auteur::text));
+
+  select * into lot from story_batches where id = p_lot and author_id = p_auteur for update;
+  if not found then return jsonb_build_object('decision', 'introuvable'); end if;
+  if lot.status <> 'complete' then return jsonb_build_object('decision', 'incomplet'); end if;
+  if lot.notified_at is not null then return jsonb_build_object('decision', 'deja'); end if;
+  if lot.completed_at < now() - interval '30 minutes' then return jsonb_build_object('decision', 'trop_tard'); end if;
+
+  if exists (
+    select 1 from story_batches
+    where author_id = p_auteur and id <> p_lot and notified_at > now() - interval '30 minutes'
+  ) then
+    return jsonb_build_object('decision', 'anti_rafale');
+  end if;
+
+  select * into partenaire from profils
+  where couple_id = lot.couple_id and id <> p_auteur
+  limit 1;
+  if not found then return jsonb_build_object('decision', 'sans_partenaire'); end if;
+  if not partenaire.notif_moments then return jsonb_build_object('decision', 'coupee'); end if;
+
+  select count(*) into nb from story_moments where batch_id = p_lot;
+  if nb = 0 then return jsonb_build_object('decision', 'incomplet'); end if;
+
+  update story_batches set notified_at = now() where id = p_lot;
+  select p.prenom into prenom from profils p where p.id = p_auteur;
+
+  return jsonb_build_object(
+    'decision', 'envoyer',
+    'auteur_prenom', prenom,
+    'n', nb,
+    'destinataire', partenaire.id,
+    'langue', coalesce(partenaire.langue, 'fr')
+  );
+end $$;
+
+-- Réservée à l'Edge Function (clé service) : un client ne doit pas pouvoir
+-- consommer la notification d'un lot sans l'envoyer.
+revoke all on function reserver_notification_moments(uuid, uuid) from public, anon, authenticated;
+grant execute on function reserver_notification_moments(uuid, uuid) to service_role;

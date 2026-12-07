@@ -9,17 +9,22 @@
     "preview": "vite preview",
     "lien-dev": "node --env-file=.env scripts/lien-dev.js",
     "definir-mdp-dev": "node --env-file=.env scripts/definir-mdp-dev.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:moments-local": "eval \"$(npx supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')\" && MOMENTS_IT=1 SUPABASE_URL=$API_URL SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY vitest run src/lib/storiesRepo.integration.test.js",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
     "heic2any": "^0.0.4",
+    "idb-keyval": "^6.3.0",
     "maplibre-gl": "^4.7.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@vitejs/plugin-react": "^4.3.1",
+    "axe-core": "^4.14.1",
     "supabase": "^2.122.0",
     "vite": "^5.4.8",
     "vite-plugin-pwa": "^0.20.5",

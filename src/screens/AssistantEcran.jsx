@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { store, isRemote } from '../lib/store'
 import { useLangue } from '../lib/i18n'
-import { Vide, BoutonProfil } from '../components/Commun'
+import { Vide } from '../components/Commun'
 
-export default function AssistantEcran({ avatarUrl, pastilleProfil, onOuvrirProfil }) {
+export default function AssistantEcran({ barreMoments }) {
   const { t, langue } = useLangue()
   const [messages, setMessages] = useState([]) // { role: 'user' | 'assistant', content }
   const [texte, setTexte] = useState('')
@@ -36,7 +36,7 @@ export default function AssistantEcran({ avatarUrl, pastilleProfil, onOuvrirProf
   return (
     <div className="screen">
       <div style={{ position: 'relative' }}>
-        {onOuvrirProfil && <BoutonProfil avatarUrl={avatarUrl} pastille={pastilleProfil} onClick={onOuvrirProfil} />}
+        {barreMoments}
         <h1 className="header__title" style={{ fontSize: 40, textAlign: 'center', marginBottom: 20 }}>
           {t('assistant_titre')}
         </h1>

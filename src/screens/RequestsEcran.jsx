@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLangue } from '../lib/i18n'
-import { Vide, BoutonProfil } from '../components/Commun'
+import { Vide } from '../components/Commun'
 import { PointsPill, SegmentedTabs } from '../components/ui'
 import { ShopItemCard, SheetAchat } from '../components/Boutique'
 import { PanneauRequete } from '../components/Panneaux'
@@ -10,7 +10,7 @@ export default function RequestsEcran({
   requetes, boutique, profil, partenaire,
   onAjouterTodo, onValider, onRelancer, onSupprimer,
   onCreerRequete, onAcheter, onOuvrirBoutique,
-  avatarUrl, pastilleProfil, onOuvrirProfil
+  barreMoments
 }) {
   const { t, tn, langue } = useLangue()
   const [filtre, setFiltre] = useState('pour_toi')
@@ -52,9 +52,9 @@ export default function RequestsEcran({
   return (
     <div className="screen screen--requests">
       <header className="requests-entete">
+        {barreMoments}
         <h1>{t('requests_titre')}</h1>
         <PointsPill solde={profil.points || 0} labelAria={t('solde_aria')} />
-        {onOuvrirProfil && <BoutonProfil avatarUrl={avatarUrl} pastille={pastilleProfil} onClick={onOuvrirProfil} />}
       </header>
 
 

@@ -86,6 +86,13 @@ export function resoudreHumeur(id, t, humeursPerso = []) {
   return perso ? { label: perso.label, couleur: perso.couleur } : null
 }
 
+// Date du jour en heure locale (AAAA-MM-JJ), pas .toISOString() (UTC) : sinon
+// un message écrit après minuit en été atterrit la veille dans le calendrier.
+export function jourLocal(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`
+}
+
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
 const codeAleatoire = () => Math.random().toString(36).slice(2, 8).toUpperCase()
 
@@ -158,6 +165,11 @@ const localStore = {
     const profil = LS.read('envies:profil', null)
     if (profil) { profil.prenom = prenom; LS.write('envies:profil', profil) }
   },
+  // Moments : préférences (notifications) et langue, distantes seulement.
+  async preferencesMoments() { return null },
+  async majPreferencesMoments() {},
+  async majLangue() {},
+
   async majHumeur(humeur, image) {
     const profil = LS.read('envies:profil', null)
     if (profil) {
@@ -181,14 +193,35 @@ const localStore = {
     const liste = LS.read('envies:humeurs_perso', [])
     LS.write('envies:humeurs_perso', liste.filter((h) => h.id !== id))
   },
-  async majMessageJour(message) {
-    const profil = LS.read('envies:profil', null)
-    if (profil) {
-      profil.message_jour = message
-      profil.message_jour_le = new Date().toISOString().slice(0, 10)
-      LS.write('envies:profil', profil)
-    }
+  async listerMessagesJour(debut, fin) {
+    return LS.read('envies:messages_jour', []).filter((m) => m.jour >= debut && m.jour <= fin)
   },
+  async ecrireMessageJour(texte, jour = jourLocal()) {
+    const profil = LS.read('envies:profil', null)
+    const liste = LS.read('envies:messages_jour', [])
+    const maintenant = new Date().toISOString()
+    const existant = liste.find((m) => m.auteur === profil?.id && m.jour === jour)
+    if (existant) {
+      if (existant.texte !== texte) existant.versions.push({ texte, cree_le: maintenant })
+      Object.assign(existant, { texte, maj_le: maintenant })
+    } else {
+      liste.push({
+        id: uid(), auteur: profil?.id, jour, texte, maj_le: maintenant,
+        versions: [{ texte, cree_le: maintenant }], reactions: []
+      })
+    }
+    LS.write('envies:messages_jour', liste)
+    return existant || liste[liste.length - 1]
+  },
+  async reagirMessageJour(messageId, emoji) {
+    const profil = LS.read('envies:profil', null)
+    LS.write('envies:messages_jour', LS.read('envies:messages_jour', []).map((m) => {
+      if (m.id !== messageId) return m
+      const autres = m.reactions.filter((r) => r.profil_id !== profil?.id)
+      return { ...m, reactions: emoji ? [...autres, { profil_id: profil?.id, emoji }] : autres }
+    }))
+  },
+  ecouterMessagesJour() { return () => {} },
   async partenaire() { return null },
   // Mode local : un seul appareil, personne à notifier.
   async envoyerNotification() {},
@@ -444,7 +477,7 @@ const remoteStore = {
     if (!user) return null
     const { data, error } = await supabase
       .from('profils')
-      .select('id, prenom, avatar_url, humeur, humeur_le, humeur_image_url, message_jour, message_jour_le, points, couple_id, couples(code_invitation, phrase_perso)')
+      .select('id, prenom, avatar_url, humeur, humeur_le, humeur_image_url, points, couple_id, couples(code_invitation, phrase_perso)')
       .eq('id', user.id)
       .maybeSingle()
     if (error) throw error
@@ -456,8 +489,6 @@ const remoteStore = {
       humeur: data.humeur || '',
       humeur_le: data.humeur_le,
       humeur_image_url: data.humeur_image_url || '',
-      message_jour: data.message_jour || '',
-      message_jour_le: data.message_jour_le,
       points: data.points || 0,
       couple_id: data.couple_id,
       email: user.email || '',
@@ -470,7 +501,7 @@ const remoteStore = {
     const { data: { user } } = await supabase.auth.getUser()
     const { data } = await supabase
       .from('profils')
-      .select('id, prenom, avatar_url, humeur, humeur_le, humeur_image_url, message_jour, message_jour_le, points')
+      .select('id, prenom, avatar_url, humeur, humeur_le, humeur_image_url, points')
       .eq('couple_id', coupleId)
       .neq('id', user.id)
       .maybeSingle()
@@ -588,6 +619,24 @@ const remoteStore = {
     const { data: { user } } = await supabase.auth.getUser()
     await supabase.from('profils').update({ prenom }).eq('id', user.id)
   },
+  // Lu à part (et non dans profil()) : si la migration Moments manque, le
+  // profil se charge quand même ; le réglage est simplement masqué.
+  async preferencesMoments() {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data, error } = await supabase.from('profils').select('notif_moments').eq('id', user.id).maybeSingle()
+    return error || !data ? null : data
+  },
+  async majPreferencesMoments(patch) {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { error } = await supabase.from('profils').update(patch).eq('id', user.id)
+    if (error) throw error
+  },
+  // Langue de l'app : story-notify rédige la notification dans celle-ci.
+  async majLangue(langue) {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) await supabase.from('profils').update({ langue }).eq('id', user.id)
+  },
+
 
   async majHumeur(humeur, image) {
     const { data: { user } } = await supabase.auth.getUser()
@@ -612,19 +661,63 @@ const remoteStore = {
       .eq('id', user.id)
   },
 
-  async majMessageJour(message) {
+  // Messages du jour entre deux dates (AAAA-MM-JJ incluses), avec leur
+  // historique de versions et les réactions, normalisés pour l'UI.
+  async listerMessagesJour(debut, fin) {
+    const { data, error } = await supabase
+      .from('messages_jour')
+      .select('id, auteur, jour, texte, maj_le, messages_jour_versions(texte, cree_le), messages_jour_reactions(profil_id, emoji)')
+      .gte('jour', debut)
+      .lte('jour', fin)
+      .order('jour', { ascending: true })
+    if (error) throw error
+    return (data || []).map(({ messages_jour_versions: versions, messages_jour_reactions: reactions, ...m }) => ({
+      ...m,
+      versions: (versions || []).sort((a, b) => new Date(a.cree_le) - new Date(b.cree_le)),
+      reactions: reactions || []
+    }))
+  },
+
+  // Upsert sur (auteur, jour) : le trigger côté base archive chaque version.
+  async ecrireMessageJour(texte, jour = jourLocal()) {
     const { data: { user } } = await supabase.auth.getUser()
-    await supabase
-      .from('profils')
-      .update({ message_jour: message, message_jour_le: new Date().toISOString().slice(0, 10) })
-      .eq('id', user.id)
+    const { data, error } = await supabase
+      .from('messages_jour')
+      .upsert({ auteur: user.id, jour, texte }, { onConflict: 'auteur,jour' })
+      .select('id, auteur, jour, texte, maj_le')
+      .single()
+    if (error) throw error
+    return data
+  },
+
+  // emoji null : retire sa réaction.
+  async reagirMessageJour(messageId, emoji) {
+    const { data: { user } } = await supabase.auth.getUser()
+    const requete = emoji
+      ? supabase.from('messages_jour_reactions')
+        .upsert({ message_id: messageId, profil_id: user.id, emoji }, { onConflict: 'message_id,profil_id' })
+      : supabase.from('messages_jour_reactions').delete().eq('message_id', messageId).eq('profil_id', user.id)
+    const { error } = await requete
+    if (error) throw error
+  },
+
+  ecouterMessagesJour(rappel) {
+    const canal = supabase
+      // Nom unique : le Profil et le calendrier peuvent écouter en même temps.
+      .channel(`messages-jour-${uid()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages_jour' }, rappel)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages_jour_reactions' }, rappel)
+      .subscribe()
+    return () => supabase.removeChannel(canal)
   },
 
   // Best-effort : une notification qui échoue ne doit jamais faire échouer
   // l'action principale (ajout d'envie, commentaire...).
-  async envoyerNotification(titre, corps) {
+  // `tag` : les notifications de même tag se remplacent sur l'appareil au
+  // lieu de s'empiler (ex. message du jour modifié plusieurs fois).
+  async envoyerNotification(titre, corps, tag) {
     try {
-      const { data, error } = await supabase.functions.invoke('notifier-partenaire', { body: { titre, corps } })
+      const { data, error } = await supabase.functions.invoke('notifier-partenaire', { body: { titre, corps, tag } })
       if (error) console.error('notifier-partenaire a échoué :', error.message, await detailErreurFonction(error))
       else if (data?.echecs?.length) console.warn('notification non délivrée :', data.echecs)
     } catch (e) { console.error('notifier-partenaire injoignable :', e) }

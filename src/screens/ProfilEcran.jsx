@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
-import { store, isRemote, HUMEURS_BASE, resoudreHumeur } from '../lib/store'
+import { store, isRemote, HUMEURS_BASE, resoudreHumeur, jourLocal } from '../lib/store'
 import { useLangue } from '../lib/i18n'
 import { BottomSheet as Panneau } from '../components/BottomSheet'
 import { RogneurPhoto } from '../components/RogneurPhoto'
 import { SelecteurHumeurImage } from '../components/SelecteurHumeurImage'
 import { Switch } from '../components/ui'
 import { compterAOuvrir } from '../lib/capsulesLogic'
+import { useMessagesJour } from '../lib/useMessagesJour'
+import { messageDe, reactionDe } from '../lib/messagesJourLogic'
+import { motsSurMoments } from '../lib/storiesLogic'
+import { BulleMessage, MotMoment } from '../components/MessageJour'
+import { SectionMomentsProfil } from '../components/MomentsEntree'
 
 const PALETTE_COULEURS = [
   // chauds
@@ -157,7 +162,7 @@ function PanneauMotDePasse({ onFermer, onEnregistre }) {
   )
 }
 
-export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, onPrenom, onHumeur, onMessageJour, capsules = [], onOuvrirCapsules }) {
+export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, onPrenom, onHumeur, onOuvrirCalendrier, capsules = [], onOuvrirCapsules, moments, partenaireMoments, actionsMoments, signe }) {
   const { t, langue, changerLangue } = useLangue()
 
   const [erreur, setErreur] = useState('')
@@ -173,8 +178,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
   const [testNotif, setTestNotif] = useState(null) // null | 'envoi' | { ok, cle, detail }
   const [bascNotifEnCours, setBascNotifEnCours] = useState(false)
 
-  const [messageJour, setMessageJour] = useState(profil.message_jour || '')
-  const [signeEnvoye, setSigneEnvoye] = useState(false)
+  const [messageJour, setMessageJour] = useState('')
+  const [envoiMessage, setEnvoiMessage] = useState(null) // null | 'envoi' | 'ok' | 'erreur'
   const [copie, setCopie] = useState(false)
   const [mdpOuvert, setMdpOuvert] = useState(false)
   const [imageAgrandie, setImageAgrandie] = useState(null)
@@ -192,18 +197,48 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
   const monHumeurImage = profil.humeur_le === aujourdhui ? profil.humeur_image_url : null
   const humeurPartenaireId = partenaire?.humeur_le === aujourdhui ? partenaire.humeur : null
   const humeurPartenaireImage = partenaire?.humeur_le === aujourdhui ? partenaire.humeur_image_url : null
-  const messagePartenaire = partenaire?.message_jour_le === aujourdhui ? partenaire.message_jour : null
+
+  // Messages du jour : date locale (et non UTC comme l'humeur), pour coller
+  // au calendrier où ils sont archivés.
+  const jourMessage = jourLocal()
+  const { messages, recharger: rechargerMessages, reagir } = useMessagesJour(jourMessage, jourMessage, {
+    actif: isRemote && !!partenaire, profil, t
+  })
+  const monMessage = messageDe(messages, profil.id, jourMessage)
+  // Mots reçus aujourd'hui sur mes moments : aussi dans les Messages du jour (6b).
+  const motsRecus = moments && partenaire
+    ? motsSurMoments(moments.maStory, { auteurId: partenaire.id, jour: jourMessage })
+    : []
+  const messagePartenaire = partenaire ? messageDe(messages, partenaire.id, jourMessage) : null
+  const reactionPartenaire = partenaire && monMessage?.texte ? reactionDe(monMessage, partenaire.id) : null
 
   const monHumeur = resoudreHumeur(monHumeurId, t, humeursPerso)
   const humeurPartenaire = resoudreHumeur(humeurPartenaireId, t, humeursPerso)
 
+  // Ne change que quand le message enregistré change (chargement, envoi) :
+  // le temps réel des réactions n'écrase pas une saisie en cours.
   useEffect(() => {
-    setMessageJour(profil.message_jour_le === aujourdhui ? profil.message_jour || '' : '')
-  }, [profil.message_jour, profil.message_jour_le]) // eslint-disable-line react-hooks/exhaustive-deps
+    setMessageJour(monMessage?.texte || '')
+  }, [monMessage?.texte])
 
   useEffect(() => {
     if (isRemote) store.statutNotifications().then(setStatutNotif)
   }, [])
+
+  // Moments : le/la destinataire peut couper « Nouveaux moments de Kim »
+  // (SPEC §6). Masqué tant que la préférence n'est pas lisible.
+  const [notifMoments, setNotifMoments] = useState(null)
+  useEffect(() => {
+    if (isRemote && partenaire) store.preferencesMoments().then((p) => setNotifMoments(p ? p.notif_moments : null)).catch(() => {})
+  }, [partenaire])
+  const basculerNotifMoments = async () => {
+    const valeur = !notifMoments
+    setNotifMoments(valeur)
+    try { await store.majPreferencesMoments({ notif_moments: valeur }) } catch {
+      setNotifMoments(!valeur)
+      setErreurNotif(t('moments.settings.error'))
+    }
+  }
 
   useEffect(() => {
     store.humeursPerso().then(setHumeursPerso).catch(() => {})
@@ -278,14 +313,28 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
     } catch { /* presse-papier indisponible : le code reste affichable à l'œil */ }
   }
 
-  const envoyerSigne = () => {
-    store.envoyerNotification(t('notif_signe_titre'), t('notif_signe_corps', { prenom: profil.prenom }))
-    setSigneEnvoye(true)
-    setTimeout(() => setSigneEnvoye(false), 2400)
-  }
+  // Une fois par jour, partagé avec la feuille « Rien aujourd'hui » des Moments.
+  const { signeEnvoye, envoyerSigne } = signe
 
-  const envoyerMessage = () => {
-    onMessageJour(messageJour.trim())
+  // Chaque envoi est une nouvelle version, archivée côté base. Une seule
+  // notification visible à la fois : les modifications remplacent la
+  // précédente sur le téléphone du/de la partenaire (même tag).
+  const envoyerMessage = async () => {
+    const texte = messageJour.trim()
+    if (envoiMessage === 'envoi' || texte === (monMessage?.texte || '')) return
+    const modification = !!monMessage?.texte
+    setEnvoiMessage('envoi')
+    try {
+      await store.ecrireMessageJour(texte, jourMessage)
+      await rechargerMessages()
+      if (texte) {
+        store.envoyerNotification(t(modification ? 'notif_message_modifie' : 'notif_nouveau_message'), texte, `message-jour-${jourMessage}`)
+      }
+      setEnvoiMessage('ok')
+      setTimeout(() => setEnvoiMessage(null), 1800)
+    } catch {
+      setEnvoiMessage('erreur')
+    }
   }
 
   const ajouterHumeur = async (label, couleur) => {
@@ -359,6 +408,15 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
         {erreur && <p className="erreur-texte">{erreur}</p>}
 
+        {moments && (
+          <SectionMomentsProfil
+            profil={profil}
+            partenaire={partenaireMoments}
+            moments={moments}
+            {...actionsMoments}
+          />
+        )}
+
         {isRemote && partenaire && (
           <>
             <div className="profil-section__entete">
@@ -391,8 +449,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
                 ) : (
                   <>
                     <p className="meta" style={{ margin: '2px 0 8px' }}>{t('profil_pas_partage')}</p>
-                    <button className="btn btn--ghost" style={{ margin: 0, padding: '8px 10px', fontSize: 13 }} onClick={envoyerSigne}>
-                      {signeEnvoye ? '✓' : t('profil_lui_faire_signe')}
+                    <button className="btn btn--ghost" style={{ margin: 0, padding: '8px 10px', fontSize: 13 }} onClick={envoyerSigne} disabled={signeEnvoye}>
+                      {signeEnvoye ? `✓ ${t('moments.empty.nudged')}` : t('profil_lui_faire_signe')}
                     </button>
                   </>
                 )}
@@ -466,15 +524,32 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
 
         {isRemote && partenaire && (
           <>
-            <h3 className="profil-section__titre">{t('message_jour_titre')}</h3>
-            <div className="message-bulle">
-              <span className="message-bulle__avatar">
-                {partenaire.avatar_url ? <img src={partenaire.avatar_url} alt="" /> : (partenaire.prenom || '?')[0]}
-              </span>
-              <p className={messagePartenaire ? '' : 'message-bulle__vide'}>
-                {messagePartenaire || t('message_jour_aucun')}
-              </p>
+            <div className="profil-section__entete">
+              <h3>{t('message_jour_titre')}</h3>
+              {onOuvrirCalendrier && (
+                <button className="lien-discret" onClick={onOuvrirCalendrier}>
+                  {t('message_jour_historique')} →
+                </button>
+              )}
             </div>
+            <BulleMessage
+              message={messagePartenaire}
+              auteur={partenaire}
+              profilId={profil.id}
+              onReagir={reagir}
+              texteVide={t('message_jour_aucun')}
+            />
+            {motsRecus.map(({ mot, moment }) => (
+              <MotMoment
+                key={mot.id}
+                mot={mot}
+                moment={moment}
+                auteur={partenaire}
+                profilId={profil.id}
+                partenaire={partenaire}
+                onOuvrir={actionsMoments?.onVoirMoment}
+              />
+            ))}
             <div className="message-saisie">
               <label>{t('message_jour_label', { prenom: partenaire.prenom })}</label>
               <textarea
@@ -484,9 +559,25 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
                 onChange={(e) => setMessageJour(e.target.value)}
               />
               <div className="message-saisie__barre">
-                <span className="meta" style={{ margin: 0 }}>{messageJour.length}/280</span>
-                <button className="message-saisie__envoyer" onClick={envoyerMessage} aria-label={t('envoyer_requete')}>→</button>
+                <span className="meta" style={{ margin: 0 }}>
+                  {envoiMessage === 'ok' ? t('message_jour_envoye')
+                    : envoiMessage === 'erreur' ? <span className="erreur-texte">{t('message_jour_erreur')}</span>
+                      : `${messageJour.length}/280`}
+                </span>
+                <button
+                  className={`message-saisie__envoyer${messageJour.trim() !== (monMessage?.texte || '') ? ' actif' : ''}`}
+                  onClick={envoyerMessage}
+                  disabled={envoiMessage === 'envoi'}
+                  aria-label={t('envoyer_requete')}
+                >
+                  {envoiMessage === 'envoi' ? '…' : '→'}
+                </button>
               </div>
+              {reactionPartenaire && (
+                <p className="message-saisie__reaction">
+                  {t('message_jour_reaction_recue', { prenom: partenaire.prenom, emoji: reactionPartenaire })}
+                </p>
+              )}
             </div>
           </>
         )}
@@ -521,6 +612,17 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
                 )}
               </>
             )}
+          </div>
+        )}
+        {isRemote && partenaire && notifMoments !== null && (
+          <div className="reglage-ligne">
+            <p className="reglage-ligne__label">{t('moments.settings.notif', { name: partenaire.prenom })}</p>
+            <Switch
+              actif={notifMoments}
+              onChange={basculerNotifMoments}
+              label={t('moments.settings.notif', { name: partenaire.prenom })}
+              taille="normal"
+            />
           </div>
         )}
         {erreurNotif && <p className="erreur-texte">{erreurNotif}</p>}

@@ -59,7 +59,10 @@ l'assistant sorties (`assistant-sorties`).
    ```bash
    npx supabase functions deploy notifier-partenaire
    npx supabase functions deploy assistant-sorties
+   npx supabase functions deploy story-notify   # Moments : une notification par lot
    ```
+   `story-notify` réutilise les mêmes secrets VAPID et a besoin de la
+   migration `20261207000200_moments_notifications.sql`.
 3. Définir leurs secrets (jamais dans `.env`, jamais commités) :
    ```bash
    npx supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:vous@email.fr

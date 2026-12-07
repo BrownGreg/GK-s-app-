@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { configDefaults } from 'vitest/config'
 
 export default defineConfig({
+  // Les E2E Playwright (e2e/) ne passent pas par Vitest.
+  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
   plugins: [
     react(),
     VitePWA({
