@@ -209,6 +209,9 @@ export function creerFileEnvoi({
       if (items.some((i) => i.state !== 'done')) continue
       if (items.length && lot.cree) {
         try { await transport.finaliserLot({ batchId: lot.batchId, count: items.length }) } catch { continue } // retenté au prochain passage
+        // Une notification par lot (SPEC §6) : le serveur décide (anti-rafale,
+        // réglage coupé) et ignore un second appel pour le même lot.
+        Promise.resolve(transport.notifierLot?.({ batchId: lot.batchId })).catch(() => {})
       }
       for (const i of items) await kv.del(cleBlob(i.momentId))
       etat.items = etat.items.filter((i) => i.batchId !== lot.batchId)

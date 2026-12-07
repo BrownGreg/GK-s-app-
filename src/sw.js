@@ -44,13 +44,21 @@ self.addEventListener('push', (event) => {
   )
 })
 
+// Moments : l'URL porte `?moments=<auteur>` (story-notify). App déjà
+// ouverte : on la met au premier plan et on lui demande d'ouvrir la story
+// (pas de rechargement) ; sinon on l'ouvre sur cette URL.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = event.notification.data?.url || '/'
+  const auteur = new URL(url, self.location.origin).searchParams.get('moments')
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
       const ouvert = clients.find((c) => c.url.includes(self.location.origin))
-      if (ouvert) return ouvert.focus()
+      if (ouvert) {
+        await ouvert.focus()
+        if (auteur) ouvert.postMessage({ type: 'moments:ouvrir', auteur })
+        return
+      }
       return self.clients.openWindow(url)
     })
   )

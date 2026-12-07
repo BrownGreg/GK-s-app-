@@ -165,6 +165,11 @@ const localStore = {
     const profil = LS.read('envies:profil', null)
     if (profil) { profil.prenom = prenom; LS.write('envies:profil', profil) }
   },
+  // Moments : préférences (notifications) et langue, distantes seulement.
+  async preferencesMoments() { return null },
+  async majPreferencesMoments() {},
+  async majLangue() {},
+
   async majHumeur(humeur, image) {
     const profil = LS.read('envies:profil', null)
     if (profil) {
@@ -614,6 +619,24 @@ const remoteStore = {
     const { data: { user } } = await supabase.auth.getUser()
     await supabase.from('profils').update({ prenom }).eq('id', user.id)
   },
+  // Lu à part (et non dans profil()) : si la migration Moments manque, le
+  // profil se charge quand même ; le réglage est simplement masqué.
+  async preferencesMoments() {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data, error } = await supabase.from('profils').select('notif_moments').eq('id', user.id).maybeSingle()
+    return error || !data ? null : data
+  },
+  async majPreferencesMoments(patch) {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { error } = await supabase.from('profils').update(patch).eq('id', user.id)
+    if (error) throw error
+  },
+  // Langue de l'app : story-notify rédige la notification dans celle-ci.
+  async majLangue(langue) {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) await supabase.from('profils').update({ langue }).eq('id', user.id)
+  },
+
 
   async majHumeur(humeur, image) {
     const { data: { user } } = await supabase.auth.getUser()

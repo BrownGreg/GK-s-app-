@@ -220,6 +220,21 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
     if (isRemote) store.statutNotifications().then(setStatutNotif)
   }, [])
 
+  // Moments : le/la destinataire peut couper « Nouveaux moments de Kim »
+  // (SPEC §6). Masqué tant que la préférence n'est pas lisible.
+  const [notifMoments, setNotifMoments] = useState(null)
+  useEffect(() => {
+    if (isRemote && partenaire) store.preferencesMoments().then((p) => setNotifMoments(p ? p.notif_moments : null)).catch(() => {})
+  }, [partenaire])
+  const basculerNotifMoments = async () => {
+    const valeur = !notifMoments
+    setNotifMoments(valeur)
+    try { await store.majPreferencesMoments({ notif_moments: valeur }) } catch {
+      setNotifMoments(!valeur)
+      setErreurNotif(t('moments.settings.error'))
+    }
+  }
+
   useEffect(() => {
     store.humeursPerso().then(setHumeursPerso).catch(() => {})
   }, [])
@@ -581,6 +596,17 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
                 )}
               </>
             )}
+          </div>
+        )}
+        {isRemote && partenaire && notifMoments !== null && (
+          <div className="reglage-ligne">
+            <p className="reglage-ligne__label">{t('moments.settings.notif', { name: partenaire.prenom })}</p>
+            <Switch
+              actif={notifMoments}
+              onChange={basculerNotifMoments}
+              label={t('moments.settings.notif', { name: partenaire.prenom })}
+              taille="normal"
+            />
           </div>
         )}
         {erreurNotif && <p className="erreur-texte">{erreurNotif}</p>}

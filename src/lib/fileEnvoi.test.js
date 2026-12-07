@@ -36,7 +36,9 @@ function transportEspion({ echecs = {} } = {}) {
       if (e === 'toujours') throw new Error('réseau')
     },
     async finaliserLot(l) { appels.push(['finaliser', l.batchId, l.count]) },
-    async annulerLot(id) { appels.push(['annuler', id]) }
+    async annulerLot(id) { appels.push(['annuler', id]) },
+    notifs: [],
+    async notifierLot(l) { this.notifs.push(l.batchId) }
   }
 }
 
@@ -56,6 +58,7 @@ describe('file d’envoi', () => {
     expect(transport.appels[0]).toEqual(['creerLot', 'b1', 3])
     expect(transport.appels.filter(([n]) => n === 'envoyer').map(([, id]) => id).sort()).toEqual(['m1', 'm2', 'm3'])
     expect(transport.appels.at(-1)).toEqual(['finaliser', 'b1', 3])
+    expect(transport.notifs).toEqual(['b1']) // exactement un appel à story-notify
     expect(evts).toContain('termine')
     expect(file.instantane().lots).toMatchObject([{ batchId: 'b1', statut: 'succes', total: 3 }])
     expect([...kv.m.keys()].filter((k) => k.startsWith('moments:envoi:'))).toEqual([])
@@ -125,6 +128,25 @@ describe('file d’envoi', () => {
     await attendre(file)
     expect(refus).toEqual(['moments.error.unreadable'])
     expect(transport.appels.at(-1)).toEqual(['finaliser', 'b1', 2])
+  })
+
+  it('une notification par lot, après la clôture ; aucune pour un lot annulé vide ; un échec de notification ne bloque rien', async () => {
+    const transport = transportEspion()
+    transport.notifierLot = async (l) => { transport.notifs.push(l.batchId); throw new Error('fonction injoignable') }
+    const file = creerFileEnvoi({ transport, kv: kvMemoire(), ...horloge() })
+    await file.ajouterLot(lot(['m1', 'm2', 'm3'], 'b1'))
+    await file.ajouterLot(lot(['m4'], 'b2'))
+    const fin = await attendre(file)
+    expect(transport.notifs.sort()).toEqual(['b1', 'b2'])
+    expect(fin.lots.map((l) => l.statut)).toEqual(['succes', 'succes'])
+
+    const vide = transportEspion({ echecs: { m9: 'toujours' } })
+    const file2 = creerFileEnvoi({ transport: vide, kv: kvMemoire(), ...horloge() })
+    await file2.ajouterLot(lot(['m9'], 'b9'))
+    await attendre(file2)
+    await file2.annuler('b9')
+    await attendre(file2)
+    expect(vide.notifs).toEqual([])
   })
 
   it('annuler un lot qui n’a rien envoyé le passe à « cancelled »', async () => {

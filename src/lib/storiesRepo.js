@@ -14,7 +14,8 @@
 //   ecouter(coupleId, rappel)         renvoie la fonction de désabonnement
 //
 // L'envoi passe par la file (fileEnvoi.js) et un transport :
-//   creerLot, envoyerMoment, finaliserLot, annulerLot (tous idempotents).
+//   creerLot, envoyerMoment, finaliserLot, annulerLot (tous idempotents),
+//   notifierLot (distant seulement ; le serveur dédoublonne).
 
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
 import { supabase, isRemote } from './supabase'
@@ -205,6 +206,14 @@ export function creerTransportDistant(client) {
     async annulerLot(batchId) {
       const { error } = await client.from('story_batches').update({ status: 'cancelled' }).eq('id', batchId)
       if (error) throw error
+    },
+
+    // Edge Function story-notify : { envoyees, raison? } (raison : anti_rafale,
+    // coupee, deja, aucun_abonnement…). Jamais bloquant pour l'envoi.
+    async notifierLot({ batchId }) {
+      const { data, error } = await client.functions.invoke('story-notify', { body: { batchId } })
+      if (error) throw error
+      return data
     }
   }
 }

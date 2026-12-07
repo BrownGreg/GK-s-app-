@@ -1,6 +1,7 @@
 // Test d'intégration du repo distant contre Supabase LOCAL (jamais la prod).
 // Ignoré par défaut. Pour le lancer :
 //   npx supabase start
+//   npx supabase functions serve --no-verify-jwt   (test story-notify ; sinon ignoré)
 //   npm run test:moments-local
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
@@ -176,4 +177,53 @@ describe.skipIf(!actif)('repo distant contre Supabase local', () => {
     await suppression
     expect((await repoKim.listerFil()).map((x) => x.id)).not.toContain(id)
   }, 30_000)
+
+  it('story-notify (ACCEPTANCE §3) : un lot de 3 = exactement un appel ; un second lot juste après = anti-rafale', async (ctx) => {
+    const joignable = await fetch(`${URL_}/functions/v1/story-notify`, { method: 'OPTIONS' }).then((r) => r.ok).catch(() => false)
+    if (!joignable) ctx.skip() // lancer `npx supabase functions serve`
+
+    // Repart d'une fenêtre vide (les tests précédents ont pu notifier).
+    await admin.from('story_batches').update({ notified_at: null }).eq('author_id', ids.greg)
+
+    const distant = creerTransportDistant(clients.greg)
+    const reponses = []
+    const transport = {
+      ...distant,
+      async notifierLot(l) {
+        let r
+        try { r = await distant.notifierLot(l) } catch (e) { r = { exception: e.message, detail: await e.context?.text?.() } }
+        reponses.push(r)
+        return r
+      }
+    }
+    const file = creerFileEnvoi({ transport, kv: kvMemoire() })
+    const jpeg = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
+    const partager = async (n) => {
+      const batchId = crypto.randomUUID()
+      const fini = new Promise((ok) => { const stop = file.ecouterEvenements((e) => { if (e.type === 'termine' && e.batchId === batchId) { stop(); ok() } }) })
+      await file.ajouterLot({
+        batchId, coupleId, authorId: ids.greg, localDay: '2026-12-07',
+        photos: Array.from({ length: n }, () => ({ id: crypto.randomUUID(), blob: jpeg(), caption: '', takenAt: new Date().toISOString(), largeur: 4, hauteur: 3 }))
+      })
+      await fini
+      return batchId
+    }
+
+    const lotA = await partager(3)
+    await expect.poll(() => reponses.length, { timeout: 10_000 }).toBe(1)
+    // Décision « envoyer » : Kim n'a pas d'abonnement push en local.
+    expect(reponses[0]).toEqual({ envoyees: 0, raison: 'aucun_abonnement' })
+    const { data: a } = await admin.from('story_batches').select('notified_at').eq('id', lotA).single()
+    expect(a.notified_at).not.toBeNull()
+
+    const lotB = await partager(1)
+    await expect.poll(() => reponses.length, { timeout: 10_000 }).toBe(2)
+    expect(reponses[1]).toEqual({ envoyees: 0, raison: 'anti_rafale' })
+    const { data: b } = await admin.from('story_batches').select('notified_at').eq('id', lotB).single()
+    expect(b.notified_at).toBeNull()
+
+    // Rappeler pour le lot A ne renvoie rien ; Kim ne peut pas notifier pour Greg.
+    expect(await distant.notifierLot({ batchId: lotA })).toEqual({ envoyees: 0, raison: 'deja' })
+    expect(await creerTransportDistant(clients.kim).notifierLot({ batchId: lotB })).toEqual({ envoyees: 0, raison: 'introuvable' })
+  }, 40_000)
 })

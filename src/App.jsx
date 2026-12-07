@@ -218,6 +218,33 @@ export default function App() {
     setStory({ auteurId, depart: deMoi ? 0 : indexPremierNonVu(liste, profil.id), ouverture: Date.now() })
   }
 
+  // Lien profond `?moments=<auteur>` (notification) ou message du service
+  // worker : ouvre la story de l'auteur dès que le fil est chargé. Story
+  // expirée entre-temps : on ne fait rien.
+  const [lienMoments, setLienMoments] = useState(() => new URLSearchParams(window.location.search).get('moments'))
+  useEffect(() => {
+    const sw = navigator.serviceWorker
+    if (!sw) return
+    const recevoir = (e) => { if (e.data?.type === 'moments:ouvrir') setLienMoments(e.data.auteur) }
+    sw.addEventListener('message', recevoir)
+    return () => sw.removeEventListener('message', recevoir)
+  }, [])
+  useEffect(() => {
+    if (!lienMoments || !moments.charge || !profil) return
+    setLienMoments(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('moments')) {
+      url.searchParams.delete('moments')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    if (lienMoments === profil.id || lienMoments === partenaireMoments?.id) voirStory(lienMoments)
+  }, [lienMoments, moments.charge, profil, partenaireMoments]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Langue de l'app enregistrée au profil : story-notify écrit dans celle-ci.
+  useEffect(() => {
+    if (isRemote && profil?.id) store.majLangue(langue).catch(() => {})
+  }, [langue, profil?.id])
+
   // Galerie ou appareil photo natif : préparation, puis aperçu.
   const preparerLot = async (fichiers) => {
     setCapture(null)
