@@ -66,10 +66,10 @@ select throws_ok(
   $$ insert into story_moments (id, storage_path, width, height, caption, taken_at, local_day)
      values ('0e000003-0000-0000-0000-000000000000',
              'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/11111111-1111-1111-1111-111111111111/0e000003-0000-0000-0000-000000000000.jpg',
-             10, 10, repeat('x', 81), now(), current_date) $$,
+             10, 10, repeat('x', 401), now(), current_date) $$,
   '23514',
   null,
-  'la légende est limitée à 80 caractères'
+  'la légende a un garde-fou serveur (400 points de code ; 80 graphèmes côté app)'
 );
 
 select throws_ok(

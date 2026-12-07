@@ -33,6 +33,16 @@ describe('fenêtre de 24 h', () => {
 })
 
 describe('story d’une personne', () => {
+  it('un lot garde l’ordre choisi même si ses photos arrivent dans le désordre', () => {
+    const liste = [
+      moment({ id: 'b2', batch_id: 'B', position: 1, posted_at: ilYa(H) }),
+      moment({ id: 'a1', batch_id: 'A', position: 0, posted_at: ilYa(3 * H) }),
+      moment({ id: 'b1', batch_id: 'B', position: 0, posted_at: ilYa(H - 500) }),
+      moment({ id: 'b3', batch_id: 'B', position: 2, posted_at: ilYa(H + 900) })
+    ]
+    expect(momentsDe(liste, kim).map((m) => m.id)).toEqual(['a1', 'b1', 'b2', 'b3'])
+  })
+
   it('trie chronologiquement puis par position dans le lot', () => {
     const t = ilYa(H)
     const liste = [
@@ -146,5 +156,15 @@ describe('normalisation', () => {
 
   it('construit le chemin Storage imposé par la base', () => {
     expect(cheminStorage('c', 'a', 'm')).toBe('c/a/m.jpg')
+  })
+})
+
+describe('légende en graphèmes', () => {
+  it('compte un emoji composé pour 1 et tronque sans le couper', async () => {
+    const { compterGraphemes, tronquerGraphemes } = await import('./storiesLogic')
+    expect(compterGraphemes('Le marché ce matin')).toBe(18)
+    expect(compterGraphemes('👨‍👩‍👧 ❤️')).toBe(3)
+    expect(tronquerGraphemes('👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧', 2)).toBe('👨‍👩‍👧👨‍👩‍👧')
+    expect(compterGraphemes(tronquerGraphemes('x'.repeat(90), 80))).toBe(80)
   })
 })

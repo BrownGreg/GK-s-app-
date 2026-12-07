@@ -13,11 +13,12 @@
 //   urlsSignees(chemins)              { chemin: url }
 //   ecouter(coupleId, rappel)         renvoie la fonction de désabonnement
 //
-// L'envoi (lots, upload) arrive avec la file d'envoi (étape 5).
+// L'envoi passe par la file (fileEnvoi.js) et un transport :
+//   creerLot, envoyerMoment, finaliserLot, annulerLot (tous idempotents).
 
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
 import { supabase, isRemote } from './supabase'
-import { debutFenetre, normaliserMoment } from './storiesLogic'
+import { cheminStorage, debutFenetre, normaliserMoment } from './storiesLogic'
 
 const BUCKET = 'stories'
 const DUREE_URL_S = 60 * 60 // 1 h (DATA §3)
@@ -156,6 +157,76 @@ export function creerStoriesDistant(client, { kv = { get: idbGet, set: idbSet },
 }
 
 /* ------------------------------------------------------------------ */
+/* Transport d'envoi (Supabase)                                         */
+/* ------------------------------------------------------------------ */
+
+// Erreur sans espoir de succès en réessayant : le moment est retiré du lot.
+function definitive(err, cleMessage = 'moments.error.unreadable') {
+  return Object.assign(err instanceof Error ? err : new Error(err?.message || 'envoi'), { definitif: true, cleMessage, cause: err })
+}
+
+export function classerErreurEnvoi(err) {
+  const statut = Number(err?.statusCode ?? err?.status)
+  if ([400, 413, 415].includes(statut)) return definitive(err)
+  if (err?.code === 'P0001' && /limite_moments_actifs/.test(err?.message || '')) return definitive(err, 'moments.limit.active')
+  if (err?.code === '23514' || err?.code === '42501') return definitive(err)
+  return err
+}
+
+export function creerTransportDistant(client) {
+  return {
+    async creerLot({ batchId, expected }) {
+      const { error } = await client.from('story_batches')
+        .upsert({ id: batchId, expected_count: expected }, { onConflict: 'id', ignoreDuplicates: true })
+      if (error) throw classerErreurEnvoi(error)
+    },
+
+    // 1. upload sur le chemin déterministe (upsert) ; 2. ligne avec l'id client ;
+    // un doublon de clé primaire veut dire « déjà envoyé » (DATA §3).
+    async envoyerMoment(m) {
+      const chemin = cheminStorage(m.coupleId, m.authorId, m.momentId)
+      const { error: e1 } = await client.storage.from(BUCKET)
+        .upload(chemin, m.blob, { upsert: true, contentType: m.blob.type || 'image/jpeg' })
+      if (e1) throw classerErreurEnvoi(e1)
+      const { error: e2 } = await client.from('story_moments').insert({
+        id: m.momentId, batch_id: m.batchId, storage_path: chemin, width: m.width, height: m.height,
+        caption: m.caption || null, taken_at: m.takenAt, local_day: m.localDay, position: m.position
+      })
+      if (e2 && e2.code !== '23505') throw classerErreurEnvoi(e2)
+    },
+
+    async finaliserLot({ batchId, count }) {
+      const { error } = await client.from('story_batches')
+        .update({ status: 'complete', completed_at: new Date().toISOString(), expected_count: count })
+        .eq('id', batchId)
+      if (error) throw error
+    },
+
+    async annulerLot(batchId) {
+      const { error } = await client.from('story_batches').update({ status: 'cancelled' }).eq('id', batchId)
+      if (error) throw error
+    }
+  }
+}
+
+// Mode local (et démo) : le moment est rangé directement dans IndexedDB.
+export function creerTransportLocal(repoLocal, maintenant = () => new Date()) {
+  return {
+    async creerLot() {},
+    async envoyerMoment(m) {
+      await repoLocal.ajouterLocal({
+        id: m.momentId, couple_id: m.coupleId, author_id: m.authorId, batch_id: m.batchId,
+        storage_path: cheminStorage(m.coupleId, m.authorId, m.momentId), width: m.width, height: m.height,
+        caption: m.caption || null, taken_at: m.takenAt, posted_at: maintenant().toISOString(),
+        local_day: m.localDay, position: m.position
+      }, m.blob)
+    },
+    async finaliserLot() {},
+    async annulerLot() {}
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Local (IndexedDB)                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -219,3 +290,4 @@ export function creerStoriesLocal({
 }
 
 export const storiesRepo = isRemote ? creerStoriesDistant(supabase) : creerStoriesLocal()
+export const transportEnvoi = isRemote ? creerTransportDistant(supabase) : creerTransportLocal(storiesRepo)

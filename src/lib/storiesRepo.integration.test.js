@@ -4,8 +4,9 @@
 //   npm run test:moments-local
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
-import { creerStoriesDistant } from './storiesRepo'
-import { cheminStorage } from './storiesLogic'
+import { creerStoriesDistant, creerTransportDistant } from './storiesRepo'
+import { creerFileEnvoi } from './fileEnvoi'
+import { cheminStorage, momentsDe } from './storiesLogic'
 
 const actif = process.env.MOMENTS_IT === '1'
 const URL_ = process.env.SUPABASE_URL || 'http://127.0.0.1:54321'
@@ -14,7 +15,7 @@ const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 function kvMemoire() {
   const m = new Map()
-  return { get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v) } }
+  return { get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v) }, del: async (k) => { m.delete(k) } }
 }
 
 describe.skipIf(!actif)('repo distant contre Supabase local', () => {
@@ -113,5 +114,29 @@ describe.skipIf(!actif)('repo distant contre Supabase local', () => {
     expect((await repoGreg.listerFil()).map((m) => m.id)).not.toContain(momentId)
     const { data } = await admin.storage.from('stories').list(`${coupleId}/${ids.greg}`)
     expect(data).toEqual([])
+  })
+
+  it('partage de bout en bout par la file : 2 moments, renvoi idempotent, lot clos', async () => {
+    const transport = creerTransportDistant(clients.greg)
+    const file = creerFileEnvoi({ transport, kv: kvMemoire() })
+    const termine = new Promise((ok) => file.ecouterEvenements((e) => e.type === 'termine' && ok(e)))
+    const jpeg = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
+    const batchId = crypto.randomUUID()
+    const momentIds = [crypto.randomUUID(), crypto.randomUUID()]
+    await file.ajouterLot({
+      batchId, coupleId, authorId: ids.greg, localDay: '2026-12-07',
+      photos: momentIds.map((id, i) => ({ id, blob: jpeg(), caption: i ? 'Deux 👨‍👩‍👧' : '', takenAt: new Date().toISOString(), largeur: 4, hauteur: 3 }))
+    })
+    expect((await termine).n).toBe(2)
+
+    // Rejouer un envoi déjà fait (reprise après coupure) ne casse rien.
+    await transport.envoyerMoment({ momentId: momentIds[0], batchId, coupleId, authorId: ids.greg, blob: jpeg(), takenAt: new Date().toISOString(), localDay: '2026-12-07', position: 0, width: 4, height: 3 })
+
+    const { data: lot } = await admin.from('story_batches').select('status, expected_count, completed_at').eq('id', batchId).single()
+    expect(lot).toMatchObject({ status: 'complete', expected_count: 2 })
+    expect(lot.completed_at).not.toBeNull()
+    const fil = await creerStoriesDistant(clients.kim, { kv: kvMemoire() }).listerFil()
+    const story = momentsDe(fil, ids.greg).filter((m) => momentIds.includes(m.id))
+    expect(story.map((m) => m.caption)).toEqual([null, 'Deux 👨‍👩‍👧'])
   })
 })

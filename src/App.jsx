@@ -1,5 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
-import { store, isRemote } from './lib/store'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { store, isRemote, jourLocal } from './lib/store'
 import { supabase } from './lib/supabase'
 import { useLangue } from './lib/i18n'
 import { BarreOnglets } from './components/Commun'
@@ -21,13 +21,16 @@ import { compterAOuvrir, delaiProchaineOuverture } from './lib/capsulesLogic'
 import ConnexionEcran from './screens/ConnexionEcran'
 import { BarreMoments, FeuilleRienAujourdhui } from './components/MomentsEntree'
 import { useStories } from './lib/useStories'
-import { storiesRepo } from './lib/storiesRepo'
+import { storiesRepo, transportEnvoi } from './lib/storiesRepo'
+import { creerFileEnvoi } from './lib/fileEnvoi'
+import { BandeauEnvoi } from './components/BandeauEnvoi'
 import { useSigne } from './lib/useSigne'
 import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
 import { FeuilleSource } from './components/FeuilleSource'
 import { placesRestantes, preparerFichier } from './lib/preparerImage'
 // La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
 const CameraMoments = lazy(() => import('./components/CameraMoments'))
+const ApercuMoments = lazy(() => import('./components/ApercuMoments'))
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -171,8 +174,35 @@ export default function App() {
   const signe = useSigne(profil, t)
   const [rienOuvert, setRienOuvert] = useState(false)
   const [capture, setCapture] = useState(null) // null | 'source' | 'camera'
-  // Lot préparé, en mémoire jusqu'à l'aperçu (étape 5) ; null = aucun.
+  // Aperçu ouvert : { photos, batchId? } (batchId = lot en échec rouvert).
   const [lotMoments, setLotMoments] = useState(null)
+
+  // File d'envoi persistée (IndexedDB) ; en démo, elle range dans la démo.
+  const fileEnvoi = useMemo(() => creerFileEnvoi({
+    transport: demoMoments ? demoMoments.transport : transportEnvoi
+  }), [demoMoments])
+  const envoi = useSyncExternalStore(fileEnvoi.abonner, fileEnvoi.instantane)
+  const miniaturesLots = useRef(new Map()) // batchId -> URL de la 1re photo
+  const { recharger: rechargerMoments } = moments
+  useEffect(() => {
+    if (!profil?.couple_id) return
+    fileEnvoi.demarrer()
+    const relancer = () => fileEnvoi.relancer()
+    const auRetour = () => document.visibilityState === 'visible' && relancer()
+    window.addEventListener('online', relancer)
+    window.addEventListener('offline', relancer) // met à jour l'état « hors ligne »
+    document.addEventListener('visibilitychange', auRetour)
+    const arreter = fileEnvoi.ecouterEvenements((e) => {
+      if (e.type === 'moment' || e.type === 'termine') rechargerMoments()
+      if (e.type === 'refuse') signaler(t(e.cle))
+    })
+    return () => {
+      arreter()
+      window.removeEventListener('online', relancer)
+      window.removeEventListener('offline', relancer)
+      document.removeEventListener('visibilitychange', auRetour)
+    }
+  }, [fileEnvoi, profil?.couple_id, rechargerMoments]) // eslint-disable-line react-hooks/exhaustive-deps
   const ouvrirSource = useCallback(() => setCapture('source'), [])
   // Visionneuse : étape 6.
   const voirStory = null
@@ -187,8 +217,25 @@ export default function App() {
     for (const f of fichiers.slice(0, dispo)) {
       try { lot.push(await preparerFichier(f)) } catch { signaler(t('moments.error.unreadable')) }
     }
-    if (lot.length) setLotMoments(lot)
+    if (lot.length) setLotMoments({ photos: lot })
   }
+
+  // « Partager » : le lot part dans la file, retour immédiat à l'écran d'origine.
+  const partagerLot = (photos) => {
+    const enEchec = lotMoments?.batchId
+    setLotMoments(null)
+    if (enEchec) { fileEnvoi.majLot(enEchec, photos); return }
+    const batchId = crypto.randomUUID()
+    if (photos[0]?.miniature) miniaturesLots.current.set(batchId, photos[0].miniature)
+    fileEnvoi.ajouterLot({ batchId, coupleId: profil.couple_id, authorId: profil.id, localDay: jourLocal(), photos })
+  }
+  const rouvrirLotEnEchec = async (batchId) => {
+    const photos = await fileEnvoi.photosDuLot(batchId)
+    if (photos.length) setLotMoments({ photos, batchId })
+  }
+  // Un seul bandeau : l'échec d'abord, puis l'envoi en cours, puis le succès.
+  const lotAffiche = ['echec', 'envoi', 'attente', 'succes'].map((st) => envoi.lots.find((l) => l.statut === st)).find(Boolean)
+  const lotEnCours = envoi.lots.find((l) => l.statut === 'envoi' || l.statut === 'attente')
 
   function signaler(texte) {
     setMessage(texte)
@@ -509,6 +556,8 @@ export default function App() {
       partenaire={partenaireMoments}
       anneauPartenaire={moments.anneauPartenaire}
       anneauMoi={moments.anneauMoi}
+      progressionEnvoi={lotEnCours ? Math.max(0.04, lotEnCours.progression) : null}
+      echecEnvoi={envoi.lots.some((l) => l.statut === 'echec')}
       pastilleProfil={capsulesAOuvrir > 0}
       onOuvrirProfil={() => setProfilOuvert(true)}
       flottante={flottante}
@@ -728,10 +777,46 @@ export default function App() {
           <CameraMoments
             partenaire={partenaireMoments}
             actifs={moments.maStory.length}
-            onSuivant={(lot) => { setCapture(null); if (lot.length) setLotMoments(lot) }}
+            onSuivant={(lot) => { setCapture(null); if (lot.length) setLotMoments({ photos: lot }) }}
             onFermer={() => setCapture(null)}
           />
         </Suspense>
+      )}
+
+      {lotMoments && (
+        <Suspense fallback={null}>
+          <ApercuMoments
+            key={lotMoments.batchId || 'nouveau'}
+            photos={lotMoments.photos}
+            partenaire={partenaireMoments}
+            actifs={moments.maStory.length}
+            libelleEnvoi={lotMoments.batchId ? t('moments.upload.retry') : null}
+            onPartager={partagerLot}
+            onAbandonner={() => {
+              if (lotMoments.batchId) fileEnvoi.annuler(lotMoments.batchId)
+              setLotMoments(null)
+            }}
+            onVide={() => {
+              if (lotMoments.batchId) fileEnvoi.annuler(lotMoments.batchId)
+              setLotMoments(null)
+              setCapture('source')
+            }}
+          />
+        </Suspense>
+      )}
+
+      {lotAffiche && !lotMoments && capture !== 'camera' && (
+        <BandeauEnvoi
+          key={lotAffiche.batchId + lotAffiche.statut}
+          lot={lotAffiche}
+          partenaire={partenaireMoments}
+          miniature={miniaturesLots.current.get(lotAffiche.batchId)}
+          onAnnuler={() => fileEnvoi.annuler(lotAffiche.batchId)}
+          onReessayer={() => fileEnvoi.relancer()}
+          onVoir={() => rouvrirLotEnEchec(lotAffiche.batchId)}
+          onVoirStory={actionsMoments.onVoirMoi}
+          onFermer={() => fileEnvoi.oublierSucces(lotAffiche.batchId)}
+        />
       )}
 
       {rienOuvert && partenaireMoments && (

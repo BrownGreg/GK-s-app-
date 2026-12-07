@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   reporter: [['list']],
+  // Préparation d'images et premier rendu Vite lents quand tous les workers tournent.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:5199',
     ...devices['iPhone 13'],

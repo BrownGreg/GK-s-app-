@@ -1189,3 +1189,13 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Identique à migrations/20261207000100_moments_graphemes.sql
+
+alter table story_moments drop constraint if exists story_moments_caption_check;
+alter table story_moments add constraint story_moments_caption_check
+  check (char_length(caption) <= 400);
+
+alter table story_replies drop constraint if exists story_replies_body_check;
+alter table story_replies add constraint story_replies_body_check
+  check (char_length(body) between 1 and 1400);

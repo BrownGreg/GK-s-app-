@@ -43,13 +43,24 @@ export function delaiProchaineExpiration(moments, maintenant = new Date()) {
   return delais.length ? Math.min(...delais) : null
 }
 
-// Ordre de lecture : chronologique, puis position dans le lot.
-export function comparerMoments(a, b) {
-  return (new Date(a.posted_at) - new Date(b.posted_at)) || (a.position - b.position) || (a.id < b.id ? -1 : 1)
+// Ordre de lecture. Les photos d'un lot partent en parallèle : leur posted_at
+// suit l'ordre d'arrivée, pas l'ordre choisi. Chaque lot est donc daté par
+// son premier moment, puis trié par position dans le lot.
+export function ordonnerMoments(moments) {
+  const debutLot = new Map()
+  for (const m of moments) {
+    if (!m.batch_id) continue
+    const t = new Date(m.posted_at).getTime()
+    if (!debutLot.has(m.batch_id) || t < debutLot.get(m.batch_id)) debutLot.set(m.batch_id, t)
+  }
+  const cle = (m) => (m.batch_id ? debutLot.get(m.batch_id) : new Date(m.posted_at).getTime())
+  return [...moments].sort((a, b) =>
+    (cle(a) - cle(b)) || ((a.batch_id || '') < (b.batch_id || '') ? -1 : (a.batch_id || '') > (b.batch_id || '') ? 1 : 0)
+    || (a.position - b.position) || (new Date(a.posted_at) - new Date(b.posted_at)) || (a.id < b.id ? -1 : 1))
 }
 
 export function momentsDe(moments, auteurId) {
-  return moments.filter((m) => m.author_id === auteurId).sort(comparerMoments)
+  return ordonnerMoments(moments.filter((m) => m.author_id === auteurId))
 }
 
 export function vuLe(moment, profilId) {
@@ -64,7 +75,7 @@ export function vuParPartenaireLe(moment) {
 // État de l'anneau d'une story, vue par `spectateurId`.
 // segments : un booléen « vu » par moment, dans l'ordre chronologique.
 export function etatAnneau(moments, spectateurId) {
-  const segments = [...moments].sort(comparerMoments).map((m) => !!vuLe(m, spectateurId))
+  const segments = ordonnerMoments(moments).map((m) => !!vuLe(m, spectateurId))
   const vus = segments.filter(Boolean).length
   const etat = segments.length === 0 ? 'aucune'
     : vus === segments.length ? 'vue'
@@ -91,7 +102,7 @@ export function heureAffichee(moment) {
 export function momentsParJour(moments) {
   const parJour = {}
   for (const m of moments) (parJour[m.local_day] ||= []).push(m)
-  for (const jour of Object.keys(parJour)) parJour[jour].sort(comparerMoments)
+  for (const jour of Object.keys(parJour)) parJour[jour] = ordonnerMoments(parJour[jour])
   return parJour
 }
 
@@ -113,4 +124,21 @@ export function normaliserMoment({ story_views: vues, story_reactions: reactions
       .map((r) => ({ id: r.id, auteur: r.author_id, texte: r.body, cree_le: r.created_at }))
       .sort((a, b) => new Date(a.cree_le) - new Date(b.cree_le))
   }
+}
+
+// Légendes et mots se comptent en graphèmes (un emoji composé = 1),
+// avec repli sur les points de code sans Intl.Segmenter (ACCEPTANCE §2).
+const segmenteur = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+function graphemes(texte) {
+  return segmenteur ? [...segmenteur.segment(texte)].map((s) => s.segment) : [...texte]
+}
+
+export function compterGraphemes(texte = '') {
+  return graphemes(texte).length
+}
+
+export function tronquerGraphemes(texte = '', max) {
+  const g = graphemes(texte)
+  return g.length <= max ? texte : g.slice(0, max).join('')
 }

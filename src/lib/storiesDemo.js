@@ -6,7 +6,7 @@
 // États du/de la partenaire : aucune | nonvue | partielle | vue | plein
 // Ajouter « moi » donne aussi une story à soi (2 moments, 1 vu par l'autre).
 
-import { creerStoriesLocal } from './storiesRepo'
+import { creerStoriesLocal, creerTransportLocal } from './storiesRepo'
 import { cheminStorage } from './storiesLogic'
 import { jourLocal } from './store'
 
@@ -56,8 +56,20 @@ export function creerDemoMoments(etats, profil) {
 
   // Le hook charge après le remplissage.
   const attendre = (f) => async (...a) => { await pret; return f(...a) }
+  // Transport de démo : `window.__momentsPanne = true` simule une coupure réseau
+  // (tests E2E de l'échec d'envoi).
+  const local = creerTransportLocal(repo)
+  const transport = {
+    ...local,
+    async envoyerMoment(m) {
+      if (window.__momentsPanne) throw new TypeError('Failed to fetch')
+      return local.envoyerMoment(m)
+    }
+  }
+
   return {
     partenaire: PARTENAIRE,
+    transport,
     repo: { ...repo, listerFil: attendre(repo.listerFil), listerArchive: attendre(repo.listerArchive), urlsSignees: attendre(repo.urlsSignees) }
   }
 }
