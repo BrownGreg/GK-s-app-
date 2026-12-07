@@ -41,6 +41,7 @@ export default function StoryViewer({
 }) {
   const { t, langue } = useLangue()
   const moi = mode === 'own'
+  const deMoi = moi || auteur?.id === profilId // l'archive peut montrer les deux
 
   // Ordre figé à l'ouverture : les nouveaux moments s'ajoutent à la fin,
   // les moments supprimés disparaissent (SPEC §10).
@@ -99,7 +100,7 @@ export default function StoryViewer({
   const fermer = () => fermerRef.current()
 
   const marquer = (m) => {
-    if (!m || vuEnvoye.current || mode === 'own') return
+    if (!m || vuEnvoye.current || mode !== 'partner') return
     vuEnvoye.current = true
     onMarquerVu?.(m)
   }
@@ -306,10 +307,14 @@ export default function StoryViewer({
   const position = t('moments.viewer.position', { i: index + 1, n: liste.length, time: heure })
   const nom = partenaire?.prenom || ''
   const maReaction = reactionDe(courant, profilId)
-  const vuLe = moi ? vuParPartenaireLe(courant) : null
+  const vuLe = deMoi ? vuParPartenaireLe(courant) : null
   const reactionRecue = moi ? (courant.reactions || []).find((r) => r.profil_id !== profilId) : null
   const motsRecus = moi ? (courant.mots || []).filter((x) => x.auteur !== profilId) : []
-  const labelDialogue = moi ? t('moments.viewer.labelOwn') : t('moments.viewer.labelPartner', { name: auteur?.prenom || '' })
+  const labelDialogue = deMoi ? t('moments.viewer.labelOwn') : t('moments.viewer.labelPartner', { name: auteur?.prenom || '' })
+  // Archive : réactions et mots des deux, en lecture seule (SPEC §8).
+  const nomDe = (id) => (id === profilId ? t('moments.viewer.you') : nom)
+  const reactionsArchive = mode === 'archive' ? (courant.reactions || []).filter((r) => r.profil_id !== courant.author_id) : []
+  const motsArchive = mode === 'archive' ? (courant.mots || []) : []
 
   const classes = [
     'visionneuse',
@@ -323,7 +328,7 @@ export default function StoryViewer({
     <>
       <Visage personne={auteur} />
       <span className="visionneuse__qui">
-        <span className="visionneuse__nom">{moi ? t('moments.viewer.you') : auteur?.prenom}</span>
+        <span className="visionneuse__nom">{deMoi ? t('moments.viewer.you') : auteur?.prenom}</span>
         <span className="visionneuse__heure">
           {heure}{enPause && etatImage && !sortie ? ` · ${t('moments.viewer.paused')}` : ''}
         </span>
@@ -438,6 +443,33 @@ export default function StoryViewer({
                   : <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>}
               </button>
             </form>
+          </div>
+        )}
+
+        {mode === 'archive' && (
+          <div className="visionneuse__moi">
+            {(reactionsArchive.length > 0 || motsArchive.length > 0) && (
+              <div className="visionneuse__recus">
+                {reactionsArchive.map((r) => (
+                  <span key={r.profil_id} className="visionneuse__reaction-recue">
+                    {r.profil_id === profilId ? t('moments.archive.youReacted', { emoji: r.emoji }) : t('moments.own.reacted', { emoji: r.emoji, name: nom })}
+                  </span>
+                ))}
+                {motsArchive.map((x) => (
+                  <span key={x.id} className="visionneuse__bulle">
+                    {x.texte}
+                    <span className="visionneuse__bulle-meta">{nomDe(x.auteur)} · {formaterHeure(x.cree_le, langue)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            {deMoi && (
+              <p className="visionneuse__statut">
+                {vuLe
+                  ? <><IconeOeil />{t('moments.own.seenAt', { name: nom, time: formaterHeure(vuLe, langue) })}</>
+                  : <><span className="visionneuse__rond-vide" aria-hidden="true" />{t('moments.own.notSeen')}</>}
+              </p>
+            )}
           </div>
         )}
 

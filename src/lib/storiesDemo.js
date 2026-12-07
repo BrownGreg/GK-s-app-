@@ -5,6 +5,9 @@
 //
 // États du/de la partenaire : aucune | nonvue | partielle | vue | plein
 // Ajouter « moi » donne aussi une story à soi (2 moments, 1 vu par l'autre).
+// Ajouter « archive » range des moments d'il y a 2 jours (hors du fil, dans
+// le calendrier) : 2 de Kim (dont 1 avec ta réaction et ton mot), 1 à toi
+// vu et aimé par Kim.
 
 import { creerStoriesLocal, creerTransportLocal } from './storiesRepo'
 import { cheminStorage } from './storiesLogic'
@@ -33,7 +36,7 @@ export function creerDemoMoments(etats, profil) {
   const repo = creerStoriesLocal({ kv: kvMemoire(), creerUrl: (dataUrl) => dataUrl })
   const coupleId = profil.couple_id || 'demo-couple'
   const maintenant = Date.now()
-  const etatPartenaire = etats.find((e) => e !== 'moi') || 'aucune'
+  const etatPartenaire = etats.find((e) => e !== 'moi' && e !== 'archive') || 'aucune'
   const nb = { aucune: 0, nonvue: 3, partielle: 3, vue: 3, plein: 10 }[etatPartenaire] ?? 3
   const nbVus = { partielle: 1, vue: nb }[etatPartenaire] ?? 0
 
@@ -49,9 +52,36 @@ export function creerDemoMoments(etats, profil) {
     }, image(i, `${auteur === profil.id ? profil.prenom : PARTENAIRE.prenom} ${i + 1}`))
   }
 
+  const archiver = async (auteur, i, heure, extra = {}) => {
+    const jour = new Date(maintenant)
+    jour.setDate(jour.getDate() - 2)
+    jour.setHours(heure, 15 * i, 0, 0)
+    const iso = jour.toISOString()
+    const id = `demo-archive-${auteur}-${i}`
+    await repo.ajouterLocal({
+      id, couple_id: coupleId, author_id: auteur, batch_id: null,
+      storage_path: cheminStorage(coupleId, auteur, id), width: 900, height: 1600,
+      caption: null, taken_at: iso, posted_at: iso, local_day: jourLocal(jour), position: 0,
+      vues: [], reactions: [], mots: [], ...extra
+    }, image(i + 2, `${auteur === profil.id ? profil.prenom : PARTENAIRE.prenom} archive ${i + 1}`))
+  }
+
   const pret = (async () => {
     for (let i = 0; i < nb; i++) await ajouter(PARTENAIRE.id, i, nb, profil.id, i < nbVus)
     if (etats.includes('moi')) for (let i = 0; i < 2; i++) await ajouter(profil.id, i, 2, PARTENAIRE.id, i === 0)
+    if (etats.includes('archive')) {
+      const tard = new Date(maintenant - 47 * 3600 * 1000).toISOString()
+      await archiver(PARTENAIRE.id, 1, 14)
+      await archiver(PARTENAIRE.id, 0, 8, {
+        vues: [{ profil_id: profil.id, seen_at: tard }],
+        reactions: [{ profil_id: profil.id, emoji: '🔥' }],
+        mots: [{ id: 'demo-mot', auteur: profil.id, texte: 'Garde-m’en un !', cree_le: tard }]
+      })
+      await archiver(profil.id, 0, 9, {
+        vues: [{ profil_id: PARTENAIRE.id, seen_at: tard }],
+        reactions: [{ profil_id: PARTENAIRE.id, emoji: '❤️' }]
+      })
+    }
   })()
 
   // Le hook charge après le remplissage.

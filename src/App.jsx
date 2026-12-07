@@ -5,7 +5,6 @@ import { useLangue } from './lib/i18n'
 import { BarreOnglets } from './components/Commun'
 import { FicheEnvie, FormulaireEnvie } from './components/Panneaux'
 import { FicheSouhait, FormulaireSouhait } from './components/Souhaits'
-import { PanneauCalendrier } from './components/Calendrier'
 import ProfilEcran from './screens/ProfilEcran'
 // MapLibre pèse lourd : on ne le charge qu'à l'ouverture de l'onglet Carte.
 const CarteEcran = lazy(() => import('./screens/CarteEcran'))
@@ -33,6 +32,8 @@ import { placesRestantes, preparerFichier } from './lib/preparerImage'
 const CameraMoments = lazy(() => import('./components/CameraMoments'))
 const ApercuMoments = lazy(() => import('./components/ApercuMoments'))
 const StoryViewer = lazy(() => import('./components/StoryViewer'))
+// Calendrier (et archive des Moments) : chargé à l'ouverture.
+const PanneauCalendrier = lazy(() => import('./components/Calendrier').then((m) => ({ default: m.PanneauCalendrier })))
 
 export default function App() {
   const { t, langue } = useLangue()
@@ -761,16 +762,19 @@ export default function App() {
 
 
       {calendrierOuvert && (
-        <PanneauCalendrier
-          items={sorties}
-          profil={profil}
-          partenaire={partenaire}
-          // Depuis le Profil : ouvert sur aujourd'hui, par-dessus l'écran Profil.
-          jourInitial={calendrierOuvert.depuisProfil ? new Date() : null}
-          auDessus={calendrierOuvert.depuisProfil}
-          onFermer={() => setCalendrierOuvert(null)}
-          onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
-        />
+        <Suspense fallback={null}>
+          <PanneauCalendrier
+            items={sorties}
+            profil={profil}
+            // Depuis le Profil : ouvert sur aujourd'hui, par-dessus l'écran Profil.
+            jourInitial={calendrierOuvert.depuisProfil ? new Date() : null}
+            auDessus={calendrierOuvert.depuisProfil}
+            onFermer={() => setCalendrierOuvert(null)}
+            onOuvrir={(item) => { setCalendrierOuvert(null); setProfilOuvert(false); setFiche(item) }}
+            partenaire={partenaireMoments}
+            repoMoments={demoMoments ? demoMoments.repo : storiesRepo}
+          />
+        </Suspense>
       )}
 
       {capture === 'source' && (
