@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dimensionsReduites, modeCamera, placesRestantes } from './preparerImage'
+import { dessiner, dimensionsReduites, modeCamera, placesRestantes } from './preparerImage'
 import { causeErreurCamera } from '../components/CameraMoments'
 
 describe('préparation des images', () => {
@@ -40,5 +40,23 @@ describe('détection de la caméra (à l’exécution)', () => {
     expect(causeErreurCamera({ name: 'NotFoundError' })).toBe('none')
     expect(causeErreurCamera({ name: 'OverconstrainedError' })).toBe('none')
     expect(causeErreurCamera({ name: 'NotReadableError' })).toBe('busy')
+  })
+})
+
+describe('selfie en miroir', () => {
+  const ctxEspion = () => {
+    const appels = []
+    const ctx = new Proxy({}, { get: (_, nom) => (nom === 'appels' ? appels : (...a) => appels.push([nom, ...a])), set: () => true })
+    return ctx
+  }
+  it('caméra avant : retournement horizontal avant de dessiner', () => {
+    const ctx = ctxEspion()
+    dessiner(ctx, 'video', 1080, 1920, true)
+    expect(ctx.appels).toEqual([['translate', 1080, 0], ['scale', -1, 1], ['drawImage', 'video', 0, 0, 1080, 1920]])
+  })
+  it('caméra arrière et galerie : dessin tel quel', () => {
+    const ctx = ctxEspion()
+    dessiner(ctx, 'video', 1080, 1920)
+    expect(ctx.appels).toEqual([['drawImage', 'video', 0, 0, 1080, 1920]])
   })
 })

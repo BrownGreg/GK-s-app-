@@ -133,7 +133,7 @@ export default function CameraMoments({ partenaire, actifs = 0, onSuivant, onFer
     try {
       const auto = flashVisible && flash === 'auto'
       if (auto) { await appliquerTorche(true); await new Promise((r) => setTimeout(r, 250)) }
-      const photo = await capturerVideo(video.current)
+      const photo = await capturerVideo(video.current, { miroir: facing === 'user' })
       if (auto) appliquerTorche(false)
       setLot((l) => [...l, photo])
       navigator.vibrate?.(10)
