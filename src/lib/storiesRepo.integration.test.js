@@ -105,6 +105,48 @@ describe.skipIf(!actif)('repo distant contre Supabase local', () => {
     expect(archive.map((x) => x.id)).toContain(momentId)
   })
 
+  it('URL signée servie en CORS (le service worker peut la mettre en cache)', async () => {
+    const repo = creerStoriesDistant(clients.kim, { kv: kvMemoire() })
+    const urls = await repo.urlsSignees([chemin])
+    const reponse = await fetch(urls[chemin], { headers: { Origin: 'https://nos-envies.example' } })
+    expect(reponse.status).toBe(200)
+    expect(reponse.headers.get('access-control-allow-origin')).toMatch(/^\*|https:\/\/nos-envies\.example$/)
+  })
+
+  it('hors ligne (étape 9) : réaction et mot en file, rejoués au retour du réseau ; fil servi depuis le cache', async () => {
+    // Un client Kim dont on coupe le réseau à volonté (navigator.onLine ment :
+    // c'est l'échec de fetch qui doit déclencher la file).
+    let coupe = false
+    const client = createClient(URL_, ANON, {
+      auth: { persistSession: false },
+      global: { fetch: (...a) => (coupe ? Promise.reject(new TypeError('Failed to fetch')) : fetch(...a)) }
+    })
+    const { data: { users } } = await admin.auth.admin.listUsers()
+    const email = users.find((u) => u.id === ids.kim).email
+    expect((await client.auth.signInWithPassword({ email, password: 'motdepasse-test' })).error).toBeNull()
+    const kv = kvMemoire()
+    const repo = creerStoriesDistant(client, { kv, enLigne: () => true })
+    expect((await repo.listerFil()).map((m) => m.id)).toContain(momentId) // remplit le cache
+
+    coupe = true
+    expect(await repo.reagir(momentId, '🔥')).toBe('file')
+    const motId = crypto.randomUUID()
+    expect(await repo.repondre({ id: motId, momentId, texte: 'Écrit dans le métro' })).toBe('file')
+    expect((await repo.listerFil()).map((m) => m.id)).toContain(momentId) // depuis le cache
+    expect(await repo.rejouerActions()).toBe(0) // toujours coupé : rien de perdu
+
+    const avant = (await admin.from('story_replies').select('id').eq('id', motId)).data
+    expect(avant).toEqual([])
+
+    coupe = false
+    expect(await repo.rejouerActions()).toBe(2)
+    expect(await repo.rejouerActions()).toBe(0) // file vide
+    const m = (await repo.listerFil()).find((x) => x.id === momentId)
+    expect(m.reactions).toEqual([{ profil_id: ids.kim, emoji: '🔥' }])
+    expect(m.mots.filter((x) => x.texte === 'Écrit dans le métro')).toHaveLength(1)
+    await repo.reagir(momentId, null)
+  }, 30_000) // supabase-js relance un GET en échec 3 fois (1 + 2 + 4 s)
+
   it('Kim ne peut pas supprimer le moment de Greg ; Greg le supprime avec son fichier', async () => {
     const repoKim = creerStoriesDistant(clients.kim, { kv: kvMemoire() })
     await expect(repoKim.supprimer({ id: momentId, storage_path: chemin })).rejects.toThrow()

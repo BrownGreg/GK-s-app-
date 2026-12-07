@@ -14,6 +14,10 @@ export function formaterHeure(iso, langue) {
 }
 
 // URL (signées ou locales) des chemins demandés, rechargées quand la liste change.
+// Vignette illisible (hors ligne, URL expirée) : on la masque plutôt que
+// d'afficher l'icône d'image cassée ; le fond de la case reste visible.
+export const masquerImage = (e) => { e.currentTarget.style.visibility = 'hidden' }
+
 export function useUrlsMoments(urlsSignees, chemins) {
   const [urls, setUrls] = useState({})
   const cle = chemins.filter(Boolean).join('|')
@@ -115,7 +119,7 @@ export function BarreMoments({
 function Couverture({ url, nonVu }) {
   return (
     <span className={`moments-carte__couverture${nonVu ? ' moments-carte__couverture--nonvu' : ''}`}>
-      {url ? <img src={url} alt="" /> : null}
+      {url ? <img src={url} alt="" crossOrigin="anonymous" onError={masquerImage} /> : null}
     </span>
   )
 }

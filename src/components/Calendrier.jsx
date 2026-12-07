@@ -8,7 +8,7 @@ import { MessageHistorique } from './MessageJour'
 import { useStoryArchive } from '../lib/useStoryArchive'
 import { storiesRepo } from '../lib/storiesRepo'
 import { heureAffichee, vuParPartenaireLe } from '../lib/storiesLogic'
-import { formaterHeure, useUrlsMoments } from './MomentsEntree'
+import { formaterHeure, masquerImage, useUrlsMoments } from './MomentsEntree'
 
 const StoryViewer = lazy(() => import('./StoryViewer'))
 
@@ -43,7 +43,7 @@ function GrilleMoments({ titre, moments, urls, deMoi, partenaire, onOuvrir }) {
               : t('moments.own.thumbNotSeen', { time: heure })
           return (
             <button key={m.id} className="calendrier__moment" onClick={() => onOuvrir(i)} aria-label={label}>
-              {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" />}
+              {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" crossOrigin="anonymous" onError={masquerImage} />}
               <span className="calendrier__moment-heure" aria-hidden="true">{heure}</span>
               {deMoi && (
                 <span className={`visionneuse__vignette-vu calendrier__moment-vu${vu ? ' visionneuse__vignette-vu--oui' : ''}`} aria-hidden="true">
@@ -126,7 +126,7 @@ export function PanneauCalendrier({ items, profil, partenaire, onFermer, onOuvri
   const rienCeJour = !messagesDuJour.length && !enviesDuJour.length && !momentsDuJour.length
 
   return (
-    <Panneau onFermer={fermerPanneau} className={auDessus ? 'sheet-backdrop--au-dessus' : ''}>
+    <Panneau onFermer={fermerPanneau} className={auDessus ? 'sheet-backdrop--au-dessus' : ''} labelAria={jourChoisi ? titreJour : nomMois[0].toUpperCase() + nomMois.slice(1)}>
       {!jourChoisi ? (
         <>
           <h2 style={{ textTransform: 'capitalize' }}>{nomMois}</h2>

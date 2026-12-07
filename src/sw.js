@@ -2,6 +2,7 @@ import { precacheAndRoute } from 'workbox-precaching'
 import { registerRoute } from 'workbox-routing'
 import { CacheFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
+import { DUREE_CACHE_S, MAX_IMAGES, NOM_CACHE_IMAGES, cleSansJeton, estImageMoment } from './lib/cacheImagesMoments'
 
 precacheAndRoute(self.__WB_MANIFEST)
 
@@ -19,6 +20,23 @@ registerRoute(
   new CacheFirst({
     cacheName: 'polices',
     plugins: [new ExpirationPlugin({ maxEntries: 20 })]
+  })
+)
+
+// Moments (TECH §6) : images du bucket privé `stories`, clé sans `token`
+// (sinon chaque nouvelle URL signée manquerait le cache), 80 images, 48 h.
+// Seules les réponses 200 sont gardées (jamais un 400 de jeton expiré).
+registerRoute(
+  ({ url, request }) => request.destination === 'image' && estImageMoment(url),
+  new CacheFirst({
+    cacheName: NOM_CACHE_IMAGES,
+    plugins: [
+      {
+        cacheKeyWillBeUsed: async ({ request }) => cleSansJeton(request.url),
+        cacheWillUpdate: async ({ response }) => (response?.status === 200 ? response : null)
+      },
+      new ExpirationPlugin({ maxEntries: MAX_IMAGES, maxAgeSeconds: DUREE_CACHE_S, purgeOnQuotaError: true })
+    ]
   })
 )
 

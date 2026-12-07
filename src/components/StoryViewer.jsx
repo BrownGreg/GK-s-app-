@@ -10,7 +10,7 @@ import { prochaineReaction, reactionDe } from '../lib/messagesJourLogic'
 import { EMOJIS_MOMENTS, heureAffichee, tronquerGraphemes, vuParPartenaireLe } from '../lib/storiesLogic'
 import { BottomSheet } from './BottomSheet'
 import { ChoixReactions } from './MessageJour'
-import { formaterHeure, useUrlsMoments } from './MomentsEntree'
+import { formaterHeure, masquerImage, useUrlsMoments } from './MomentsEntree'
 
 const DUREE_MS = 5000
 const APPUI_LONG_MS = 250
@@ -74,10 +74,12 @@ export default function StoryViewer({
   const [sortie, setSortie] = useState(false)
   const [toast, setToast] = useState('')
   const [mot, setMot] = useState('')
+  const [enLigne, setEnLigne] = useState(() => navigator.onLine !== false)
 
   const urls = useUrlsMoments(urlsSignees, liste.map((m) => m.storage_path))
   const url = courant ? urls[courant.storage_path] : null
-  const etatImage = courant ? charge[courant.id] : null
+  // Hors ligne sans URL (pas en cache) : on le dit au lieu d'attendre.
+  const etatImage = courant ? (charge[courant.id] || (!url && !enLigne ? 'erreur' : undefined)) : null
   const enPause = appui || pauseClavier || champActif || feuille || cache || decalage > 0 || sortie || !etatImage
   const reduit = useMemo(reduireAnimations, [])
 
@@ -173,7 +175,10 @@ export default function StoryViewer({
   useEffect(() => {
     const prochain = liste[index + 1]
     const u = prochain && urls[prochain.storage_path]
-    if (u) new Image().src = u
+    if (!u) return
+    const img = new Image()
+    img.crossOrigin = 'anonymous' // réponse CORS : le service worker peut la garder
+    img.src = u
   }, [index, liste, urls])
 
   // Focus : sur Fermer à l'ouverture, rendu à l'élément d'origine (l'avatar).
@@ -217,6 +222,14 @@ export default function StoryViewer({
     if (e.shiftKey && document.activeElement === premier) { e.preventDefault(); dernier.focus() }
     else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus() }
   }
+
+  // Pastille « Hors ligne » (détection à l'exécution).
+  useEffect(() => {
+    const maj = () => setEnLigne(navigator.onLine !== false)
+    window.addEventListener('online', maj)
+    window.addEventListener('offline', maj)
+    return () => { window.removeEventListener('online', maj); window.removeEventListener('offline', maj) }
+  }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -280,16 +293,19 @@ export default function StoryViewer({
     if (!courant) return
     const nouvelle = prochaineReaction(courant, profilId, emoji)
     if (nouvelle) setToast(`${nouvelle} ${t('moments.viewer.reacted')}`)
-    try { await onReagir?.(courant, emoji) } catch { /* le hook recharge */ }
+    try {
+      const statut = await onReagir?.(courant, emoji)
+      if (nouvelle && (statut === 'file' || !navigator.onLine)) setToast(`${nouvelle} ${t('moments.viewer.replyQueued')}`)
+    } catch { /* le hook recharge */ }
   }
   const envoyerMot = async (e) => {
     e.preventDefault()
     const texte = mot.trim()
     if (!texte) { reagir('❤️'); return }
     try {
-      await onRepondre?.(courant, texte)
+      const statut = await onRepondre?.(courant, texte)
       setMot('')
-      setToast(t('moments.viewer.replySent'))
+      setToast(t(statut === 'file' || !navigator.onLine ? 'moments.viewer.replyQueued' : 'moments.viewer.replySent'))
       champ.current?.blur()
     } catch { /* le texte reste dans le champ */ }
   }
@@ -359,6 +375,7 @@ export default function StoryViewer({
             key={courant.id}
             className="visionneuse__photo"
             src={url}
+            crossOrigin="anonymous"
             alt={courant.caption || ''}
             draggable={false}
             onLoad={() => setCharge((c) => ({ ...c, [courant.id]: 'ok' }))}
@@ -390,7 +407,7 @@ export default function StoryViewer({
 
         <div className="visionneuse__entete">
           {moi && onOuvrirProfil
-            ? <button className="visionneuse__identite" onClick={onOuvrirProfil} aria-label={t('votre_profil')}>{identite}</button>
+            ? <button className="visionneuse__identite" onClick={onOuvrirProfil}>{identite}<span className="sr-only">, {t('votre_profil')}</span></button>
             : <div className="visionneuse__identite">{identite}</div>}
           <div className="visionneuse__actions">
             {moi && (
@@ -405,6 +422,7 @@ export default function StoryViewer({
         </div>
       </div>
 
+      {!enLigne && <div className="visionneuse__hors-ligne" role="status">{t('moments.viewer.offline')}</div>}
       {toast && <div className="visionneuse__toast" role="status">{toast}</div>}
 
       <div className="visionneuse__bas">
@@ -504,7 +522,7 @@ export default function StoryViewer({
                     aria-label={vu ? t('moments.own.thumbSeen', { time: h, name: nom }) : t('moments.own.thumbNotSeen', { time: h })}
                   >
                     <span className="visionneuse__vignette-image">
-                      {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" />}
+                      {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" crossOrigin="anonymous" onError={masquerImage} />}
                       <span className={`visionneuse__vignette-vu${vu ? ' visionneuse__vignette-vu--oui' : ''}`} aria-hidden="true">{vu && <IconeOeil />}</span>
                     </span>
                     <span className="visionneuse__vignette-heure" aria-hidden="true">{h}</span>

@@ -6,9 +6,9 @@
 // Les deux repos exposent la même API :
 //   listerFil()                       moments des dernières 24 h
 //   listerArchive(debut, fin)         moments dont local_day ∈ [debut, fin]
-//   marquerVu(momentId)
-//   reagir(momentId, emoji | null)    null retire la réaction
-//   repondre({ id, momentId, texte })
+//   marquerVu(momentId)               \
+//   reagir(momentId, emoji | null)     > 'envoye' | 'file' (hors ligne : file
+//   repondre({ id, momentId, texte }) /  IndexedDB, rejouée par rejouerActions)
 //   supprimer(moment)
 //   urlsSignees(chemins)              { chemin: url }
 //   ecouter(coupleId, rappel)         renvoie la fonction de désabonnement
@@ -19,12 +19,24 @@
 
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval'
 import { supabase, isRemote } from './supabase'
-import { cheminStorage, debutFenetre, normaliserMoment } from './storiesLogic'
+import { cheminStorage, debutFenetre, filtrerActifs, normaliserMoment } from './storiesLogic'
+import { urlHorsLigne } from './cacheImagesMoments'
 
 const BUCKET = 'stories'
 const DUREE_URL_S = 60 * 60 // 1 h (DATA §3)
 const MARGE_URL_MS = 5 * 60 * 1000 // régénérée 5 min avant expiration (TECH §4)
 const CLE_ORPHELINS = 'stories:orphelins'
+const CLE_FIL = 'stories:fil:v1' // dernière réponse du fil (TECH §6)
+const CLE_ACTIONS = 'stories:actions:v1' // vues, réactions, mots faits hors ligne
+
+const enLigneNavigateur = () => typeof navigator === 'undefined' || navigator.onLine !== false
+
+// Panne réseau (on garde pour plus tard) ou refus du serveur (on abandonne).
+export function estErreurReseau(err, enLigne = enLigneNavigateur) {
+  if (!enLigne()) return true
+  const message = String(err?.message || err || '')
+  return err instanceof TypeError || /failed to fetch|fetch failed|network|load failed/i.test(message)
+}
 
 const SELECTION = '*, story_views(viewer_id, seen_at), story_reactions(user_id, emoji), story_replies(id, author_id, body, created_at)'
 
@@ -32,12 +44,84 @@ const SELECTION = '*, story_views(viewer_id, seen_at), story_reactions(user_id, 
 /* Distant                                                              */
 /* ------------------------------------------------------------------ */
 
-export function creerStoriesDistant(client, { kv = { get: idbGet, set: idbSet }, maintenant = () => new Date() } = {}) {
+export function creerStoriesDistant(client, {
+  kv = { get: idbGet, set: idbSet },
+  maintenant = () => new Date(),
+  enLigne = enLigneNavigateur,
+  urlStorage = client.storageUrl || `${client.supabaseUrl}/storage/v1`
+} = {}) {
   const cacheUrls = new Map() // chemin -> { url, expire }
+  const reseau = (err) => estErreurReseau(err, enLigne)
 
+  // Session locale d'abord : getUser() interroge le serveur, impossible hors ligne.
   const utilisateur = async () => {
+    const { data: { session } } = await client.auth.getSession()
+    if (session?.user) return session.user
     const { data: { user } } = await client.auth.getUser()
     return user
+  }
+
+  /* ---------- Actions (vues, réactions, mots) : envoi ou file ---------- */
+  async function executer(action) {
+    const user = await utilisateur()
+    let reponse
+    if (action.type === 'vue') {
+      reponse = await client.from('story_views')
+        .upsert({ moment_id: action.momentId, viewer_id: user.id }, { onConflict: 'moment_id,viewer_id', ignoreDuplicates: true })
+    } else if (action.type === 'reaction') {
+      reponse = action.emoji
+        ? await client.from('story_reactions')
+          .upsert({ moment_id: action.momentId, user_id: user.id, emoji: action.emoji }, { onConflict: 'moment_id,user_id' })
+        : await client.from('story_reactions').delete().eq('moment_id', action.momentId).eq('user_id', user.id)
+    } else {
+      // id généré côté client : rejouer la file ne crée pas de doublon.
+      reponse = await client.from('story_replies')
+        .upsert({ id: action.id, moment_id: action.momentId, author_id: user.id, body: action.texte }, { onConflict: 'id', ignoreDuplicates: true })
+    }
+    if (reponse.error) throw reponse.error
+  }
+
+  // Une seule réaction en attente par moment (la dernière gagne), une vue
+  // par moment, un mot par id.
+  const memeCible = (a, b) => a.type === b.type && (a.type === 'mot' ? a.id === b.id : a.momentId === b.momentId)
+  async function majFile(f) {
+    const file = (await kv.get(CLE_ACTIONS)) || []
+    await kv.set(CLE_ACTIONS, f(file))
+  }
+
+  async function agir(action) {
+    try {
+      if (!enLigne()) throw new TypeError('hors ligne')
+      await executer(action)
+      // Une action plus ancienne en file ne doit pas l'écraser au rejeu.
+      if (action.type === 'reaction') await majFile((file) => file.filter((a) => !memeCible(a, action)))
+      return 'envoye'
+    } catch (err) {
+      if (!reseau(err)) throw err
+      await majFile((file) => [...file.filter((a) => !memeCible(a, action)), action])
+      return 'file'
+    }
+  }
+
+  // Rejoue la file au retour du réseau. Un refus du serveur (moment supprimé
+  // entre-temps, par exemple) retire l'action ; une panne la garde.
+  async function rejouerActions() {
+    if (!enLigne()) return 0
+    const file = (await kv.get(CLE_ACTIONS)) || []
+    if (!file.length) return 0
+    const gardees = []
+    for (const action of file) {
+      try { await executer(action) } catch (err) { if (reseau(err)) gardees.push(action) }
+    }
+    // Des actions ont pu s'ajouter pendant le rejeu : elles priment sur une
+    // action gardée de même cible (plus récentes).
+    const signature = (a) => JSON.stringify(a)
+    const rejouees = new Set(file.map(signature))
+    await majFile((courante) => {
+      const nouvelles = courante.filter((a) => !rejouees.has(signature(a)))
+      return [...gardees.filter((g) => !nouvelles.some((n) => memeCible(n, g))), ...nouvelles]
+    })
+    return file.length - gardees.length
   }
 
   // Un fichier dont la suppression a échoué est retenté plus tard ; sans sa
@@ -50,15 +134,33 @@ export function creerStoriesDistant(client, { kv = { get: idbGet, set: idbSet },
   }
 
   return {
+    // Hors ligne : la dernière réponse gardée (sans les moments expirés).
     async listerFil() {
-      const { data, error } = await client
-        .from('story_moments')
-        .select(SELECTION)
-        .gt('posted_at', debutFenetre(maintenant()))
-        .order('posted_at', { ascending: true })
-        .order('position', { ascending: true })
-      if (error) throw error
-      return (data || []).map(normaliserMoment)
+      try {
+        // Hors ligne connu : pas d'appel (supabase-js relance les GET 3 fois,
+        // soit ~7 s avant de rendre la main).
+        if (!enLigne()) throw new TypeError('hors ligne')
+        const { data, error } = await client
+          .from('story_moments')
+          .select(SELECTION)
+          .gt('posted_at', debutFenetre(maintenant()))
+          .order('posted_at', { ascending: true })
+          .order('position', { ascending: true })
+        if (error) throw error
+        const fil = (data || []).map(normaliserMoment)
+        await kv.set(CLE_FIL, fil)
+        return fil
+      } catch (err) {
+        const garde = reseau(err) ? await kv.get(CLE_FIL) : null
+        if (!garde) throw err
+        return filtrerActifs(garde, maintenant())
+      }
+    },
+
+    // Affichage instantané au démarrage, avant la réponse du serveur.
+    async filEnCache() {
+      const garde = await kv.get(CLE_FIL)
+      return garde ? filtrerActifs(garde, maintenant()) : null
     },
 
     async listerArchive(debut, fin) {
@@ -74,31 +176,10 @@ export function creerStoriesDistant(client, { kv = { get: idbGet, set: idbSet },
     },
 
     // Déjà vu : on ignore le doublon (clé primaire moment + spectateur).
-    async marquerVu(momentId) {
-      const user = await utilisateur()
-      const { error } = await client
-        .from('story_views')
-        .upsert({ moment_id: momentId, viewer_id: user.id }, { onConflict: 'moment_id,viewer_id', ignoreDuplicates: true })
-      if (error) throw error
-    },
-
-    async reagir(momentId, emoji) {
-      const user = await utilisateur()
-      const { error } = emoji
-        ? await client.from('story_reactions')
-          .upsert({ moment_id: momentId, user_id: user.id, emoji }, { onConflict: 'moment_id,user_id' })
-        : await client.from('story_reactions').delete().eq('moment_id', momentId).eq('user_id', user.id)
-      if (error) throw error
-    },
-
-    // id généré côté client : rejouer la file hors ligne ne crée pas de doublon.
-    async repondre({ id, momentId, texte }) {
-      const user = await utilisateur()
-      const { error } = await client
-        .from('story_replies')
-        .upsert({ id, moment_id: momentId, author_id: user.id, body: texte }, { onConflict: 'id', ignoreDuplicates: true })
-      if (error) throw error
-    },
+    marquerVu: (momentId) => agir({ type: 'vue', momentId }),
+    reagir: (momentId, emoji) => agir({ type: 'reaction', momentId, emoji: emoji || null }),
+    repondre: ({ id, momentId, texte }) => agir({ type: 'mot', id, momentId, texte }),
+    rejouerActions,
 
     // La ligne d'abord (vues, réactions et mots suivent par cascade), puis le fichier.
     async supprimer(moment) {
@@ -126,8 +207,18 @@ export function creerStoriesDistant(client, { kv = { get: idbGet, set: idbSet },
         else manquants.push(chemin)
       }
       if (manquants.length) {
-        const { data, error } = await client.storage.from(BUCKET).createSignedUrls(manquants, DUREE_URL_S)
-        if (error) throw error
+        let data
+        try {
+          const reponse = await client.storage.from(BUCKET).createSignedUrls(manquants, DUREE_URL_S)
+          if (reponse.error) throw reponse.error
+          data = reponse.data
+        } catch (err) {
+          if (!reseau(err)) throw err
+          // Hors ligne : URL sans jeton, servie par le cache du service
+          // worker si l'image a déjà été vue (sinon, message « pas chargé »).
+          for (const chemin of manquants) resultat[chemin] = urlHorsLigne(urlStorage, chemin)
+          return resultat
+        }
         for (const { path, signedUrl } of data || []) {
           if (!signedUrl) continue
           cacheUrls.set(path, { url: signedUrl, expire: now + DUREE_URL_S * 1000 })

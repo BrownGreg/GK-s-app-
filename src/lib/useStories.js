@@ -31,19 +31,36 @@ export function useStories({ profil, partenaire, actif = true, repo = storiesRep
     minuteur.current = setTimeout(recharger, DELAI_RECHARGE_MS)
   }, [recharger])
 
+  // Vues, réactions et mots mis en file hors ligne : rejoués au retour du
+  // réseau (et à l'ouverture), puis on recharge pour voir l'état serveur.
+  const rejouer = useCallback(async () => {
+    if (!repo.rejouerActions) return
+    try { if (await repo.rejouerActions()) rechargerBientot() } catch { /* on retentera */ }
+  }, [repo, rechargerBientot])
+
   useEffect(() => {
     if (!actif || !profil?.couple_id) return
+    let vivant = true
+    // Affichage immédiat depuis le dernier fil connu (hors ligne, démarrage).
+    repo.filEnCache?.().then((fil) => {
+      if (vivant && fil?.length) setMoments((actuels) => (actuels.length ? actuels : fil))
+    }).catch(() => {})
     recharger()
+    rejouer()
     repo.retenterSuppressions().catch(() => {})
     const arreter = repo.ecouter(profil.couple_id, rechargerBientot)
-    const auRetour = () => document.visibilityState === 'visible' && recharger()
+    const auRetour = () => { if (document.visibilityState === 'visible') { recharger(); rejouer() } }
+    const enLigne = () => { rejouer(); recharger(); repo.retenterSuppressions().catch(() => {}) }
     document.addEventListener('visibilitychange', auRetour)
+    window.addEventListener('online', enLigne)
     return () => {
+      vivant = false
       arreter()
       clearTimeout(minuteur.current)
       document.removeEventListener('visibilitychange', auRetour)
+      window.removeEventListener('online', enLigne)
     }
-  }, [actif, profil?.couple_id, repo, recharger, rechargerBientot])
+  }, [actif, profil?.couple_id, repo, recharger, rechargerBientot, rejouer])
 
   // Un moment sort du fil à 24 h pile, même sans évènement serveur.
   useEffect(() => {
@@ -70,15 +87,18 @@ export function useStories({ profil, partenaire, actif = true, repo = storiesRep
     if (!profil || moment.author_id === profil.id) return
     const nouvelle = prochaineReaction(moment, profil.id, emoji)
     setMoments((liste) => liste.map((m) => (m.id === moment.id ? avecReaction(m, profil.id, nouvelle) : m)))
-    try { await repo.reagir(moment.id, nouvelle, profil.id) } catch (e) { recharger(); throw e }
-    return nouvelle
+    let statut
+    try { statut = await repo.reagir(moment.id, nouvelle, profil.id) } catch (e) { recharger(); throw e }
+    return statut === 'file' ? 'file' : 'envoye'
   }, [profil, repo, recharger])
 
   const repondre = useCallback(async (moment, texte) => {
     if (!profil || moment.author_id === profil.id) return
     const mot = { id: crypto.randomUUID(), auteur: profil.id, texte, cree_le: new Date().toISOString() }
     setMoments((liste) => liste.map((m) => (m.id === moment.id ? { ...m, mots: [...(m.mots || []), mot] } : m)))
-    try { await repo.repondre({ id: mot.id, momentId: moment.id, texte }, profil.id) } catch (e) { recharger(); throw e }
+    let statut
+    try { statut = await repo.repondre({ id: mot.id, momentId: moment.id, texte }, profil.id) } catch (e) { recharger(); throw e }
+    return statut === 'file' ? 'file' : 'envoye'
   }, [profil, repo, recharger])
 
   const supprimer = useCallback(async (moment) => {

@@ -329,6 +329,8 @@ input, textarea, select { font-family: inherit; font-size: 16px; }
 
 .tabbar button {
   flex: 1;
+  min-width: 0; /* 320 px zoomé à 130 % : les 5 onglets tiennent sans décaler l'app */
+  text-align: center;
   min-height: 56px;
   display: flex;
   flex-direction: column;
@@ -2713,8 +2715,18 @@ input.palette__perso {
 .visionneuse__toast {
   position: absolute; top: calc(var(--safe-top) + 82px); left: 50%; transform: translateX(-50%);
   background: var(--cream); color: var(--navy-900); border-radius: 16px; padding: 8px 14px;
-  font-size: 14px; font-weight: 500; white-space: nowrap; z-index: 2;
+  font-size: 14px; font-weight: 500; z-index: 2;
+  width: max-content; max-width: calc(100% - 32px); text-align: center; overflow-wrap: anywhere;
 }
+/* Pastille « Hors ligne » (étape 9) ; le toast passe dessous. */
+.visionneuse__hors-ligne {
+  position: absolute; top: calc(var(--safe-top) + 76px); left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px; z-index: 2;
+  background: rgba(11, 22, 40, 0.85); color: var(--cream); border: 1px solid rgba(244, 239, 230, 0.4);
+  border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.visionneuse__hors-ligne::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--cream); opacity: 0.7; }
+.visionneuse__hors-ligne + .visionneuse__toast { top: calc(var(--safe-top) + 114px); }
 
 .visionneuse__bas {
   position: absolute; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 24px);
