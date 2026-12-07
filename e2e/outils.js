@@ -9,3 +9,15 @@ export async function connecterLocal(page, { prenom = 'Greg', langue = 'fr' } = 
     localStorage.setItem('envies:langue', langue)
   }, { prenom, langue })
 }
+
+// Son avatar dans la barre (tap = Profil) : l'appui long ouvre sa story.
+export const monAvatar = (page, nom = 'Votre profil') =>
+  page.locator('.barre-moments').getByRole('button', { name: nom, exact: true }).first()
+
+export async function appuiLong(page, cible, ms = 650) {
+  const zone = await cible.boundingBox()
+  await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(ms)
+  await page.mouse.up()
+}

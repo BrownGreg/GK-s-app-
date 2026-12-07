@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { connecterLocal } from './outils'
+import { appuiLong, connecterLocal, monAvatar } from './outils'
 
 const photo = readFileSync(new URL('./fixtures/photo-1.jpg', import.meta.url))
 const fichiers = (n) => Array.from({ length: n }, (_, i) => ({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: photo }))
@@ -57,7 +57,7 @@ test('Partager : retour immédiat, bandeau d’envoi puis succès, anneau crème
   const succes = page.getByRole('status').filter({ hasText: '3 moments partagés avec Kim' })
   await expect(succes).toBeVisible()
   await expect(succes).toContainText(/Visibles jusqu’à demain \d\d:\d\d/)
-  await expect(page.getByRole('button', { name: 'Voir tes moments' }).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
+  await expect(monAvatar(page).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
   await expect(succes).toHaveCount(0, { timeout: 6000 }) // se ferme seul après 4 s
 })
 

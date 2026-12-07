@@ -37,6 +37,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
   - « 🔥 … a réagi » ;
   - le mot reçu.
 - [ ] **2.5** Sur A, ouvrir Profil › Message du jour. Attendu : le mot de B apparaît sous son message du jour, avec « Sur ton moment de hh:mm ». Toucher ce lien ouvre ta story sur ce moment.
+- [ ] **2.6** Sur A, avec une story active : un tap sur ton avatar ouvre le Profil (humeur, GIF, message du jour). Un appui long d'une demi-seconde ouvre ta story, sans menu ni loupe iOS.
 
 ## 3. Hors ligne (§8.5), sur le téléphone B
 

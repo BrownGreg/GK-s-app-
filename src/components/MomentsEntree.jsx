@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLangue } from '../lib/i18n'
 import { heureAffichee } from '../lib/storiesLogic'
 import { BottomSheet } from './BottomSheet'
@@ -7,7 +7,11 @@ import { StoryRing } from './StoryRing'
 
 // Arbitrage SPEC §2 (validé) : avec une story active, ton avatar ouvre ta
 // story ; le Profil reste accessible depuis ta story et depuis le Profil.
-export const OWN_AVATAR_TAP = 'story' // 'story' | 'profile'
+// Tap sur son avatar : Profil (arbitrage du 2026-12-07, retour de recette :
+// avec 'story', le Profil devenait introuvable). Sa story s'ouvre par un
+// appui long, par la carte « Moments du jour » du Profil ou par « Voir ».
+export const OWN_AVATAR_TAP = 'profile' // 'story' | 'profile'
+const APPUI_LONG_MS = 500
 
 export function formaterHeure(iso, langue) {
   return new Intl.DateTimeFormat(langue === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -41,9 +45,34 @@ function Visage({ personne, icone = false }) {
 }
 
 // 34 px visibles dans un anneau de 44, zone tactile de 48 (SPEC §2).
-export function AvatarStory({ personne, anneau, variante = 'story', progression = null, echec = false, pastille = false, icone = false, label, onClick, taille = 44 }) {
+export function AvatarStory({ personne, anneau, variante = 'story', progression = null, echec = false, pastille = false, icone = false, label, onClick, onAppuiLong = null, taille = 44 }) {
+  // Appui long (optionnel) : déclenche onAppuiLong et absorbe le clic qui suit.
+  const appui = useRef({ minuteur: null, x: 0, y: 0, declenche: false })
+  const annuler = () => clearTimeout(appui.current.minuteur)
+  const gestes = onAppuiLong ? {
+    onPointerDown: (e) => {
+      if (e.button > 0) return
+      annuler()
+      appui.current = {
+        x: e.clientX, y: e.clientY, declenche: false,
+        minuteur: setTimeout(() => { appui.current.declenche = true; onAppuiLong() }, APPUI_LONG_MS)
+      }
+    },
+    onPointerMove: (e) => {
+      if (Math.hypot(e.clientX - appui.current.x, e.clientY - appui.current.y) > 10) annuler()
+    },
+    onPointerUp: annuler,
+    onPointerCancel: annuler,
+    onPointerLeave: annuler,
+    onContextMenu: (e) => e.preventDefault() // pas de menu contextuel sur l'appui long
+  } : {}
+  const cliquer = (e) => {
+    if (appui.current.declenche) { appui.current.declenche = false; e.preventDefault(); return }
+    onClick?.(e)
+  }
+  useEffect(() => annuler, [])
   return (
-    <button className="avatar-story" onClick={onClick} aria-label={label} title={label}>
+    <button className={`avatar-story${onAppuiLong ? ' avatar-story--appui-long' : ''}`} onClick={cliquer} aria-label={label} title={label} {...gestes}>
       <span className="avatar-story__cadre" style={{ width: taille, height: taille }}>
         <StoryRing
           segments={anneau?.segments || []}
@@ -107,6 +136,7 @@ export function BarreMoments({
         pastille={pastilleProfil}
         label={ouvrirMaStory ? t('moments.entry.viewOwn') : t('votre_profil')}
         onClick={ouvrirMaStory ? onVoirMoi : onOuvrirProfil}
+        onAppuiLong={!ouvrirMaStory && maStoryActive && onVoirMoi ? onVoirMoi : null}
       />
     </div>
   )
