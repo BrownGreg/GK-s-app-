@@ -117,6 +117,13 @@ test.describe('accessibilité (axe-core) : 0 violation grave ou critique', () =>
     expect(await violationsGraves(page, '.visionneuse')).toEqual([])
   })
 
+  test('Profil : carte du couple avec halos et « + Moment »', async ({ page }) => {
+    await page.goto('/?demo-moments=partielle,moi')
+    await monAvatar(page).click()
+    await expect(page.locator('.couple-carte--moments')).toBeVisible()
+    expect(await violationsGraves(page, '.couple-carte')).toEqual([])
+  })
+
   test('calendrier : mois et détail du jour', async ({ page }) => {
     await page.goto('/?demo-moments=nonvue,archive')
     await page.locator('nav').getByRole('button', { name: /^To-do/ }).click()
@@ -191,6 +198,13 @@ for (const largeur of [320, 246]) {
       await expect(page.getByRole('dialog', { name: 'Your moments' })).toBeVisible()
       await page.keyboard.press(' ')
       expect(await textesTronques(page, '.visionneuse')).toEqual([])
+    })
+
+    test('Profil : carte du couple', async ({ page }) => {
+      await page.goto('/?demo-moments=partielle,moi')
+      await monAvatar(page, 'Your profile').click()
+      await expect(page.locator('.couple-carte--moments')).toBeVisible()
+      expect(await textesTronques(page, '.couple-carte')).toEqual([])
     })
 
     test('calendrier : légende et détail du jour', async ({ page }) => {

@@ -106,3 +106,51 @@ test('préparation : ≤ 1600 px, JPEG, orientation corrigée, aucune donnée EX
   // Source 2400×1200 avec orientation 6 : affichée 1200×2400, réduite à 800×1600.
   expect(r).toMatchObject({ type: 'image/jpeg', l: 800, h: 1600, bl: 800, bh: 1600, exif: false, gps: false, mini: true, takenAt: '2026-12-05T09:00:00.000Z' })
 })
+
+test('flash : « Non » à chaque ouverture, même si « Oui » était choisi avant ; cycle Non → Oui → Auto ; masqué sans torche', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.location.search.includes('sans-torche')) return
+    const orig = MediaStreamTrack.prototype.getCapabilities
+    MediaStreamTrack.prototype.getCapabilities = function () { return { ...(orig?.call(this) || {}), torch: true } }
+    MediaStreamTrack.prototype.applyConstraints = async () => {} // la caméra simulée n'a pas de torche réelle
+  })
+  const ouvrirCamera = async () => {
+    await (await ouvrirSource(page)).getByRole('button', { name: /Prendre une photo/ }).click()
+    const camera = page.getByRole('dialog', { name: 'Prendre une photo' })
+    await expect(camera.getByRole('button', { name: 'Prendre la photo' })).toBeEnabled()
+    return camera
+  }
+  const fermer = async (camera) => {
+    await camera.getByRole('button', { name: 'Fermer la caméra' }).click()
+    await expect(camera).toHaveCount(0)
+  }
+
+  await page.goto('/?demo-moments=nonvue')
+  let camera = await ouvrirCamera()
+  const flash = camera.locator('.camera__flash')
+  await expect(flash).toHaveAttribute('aria-label', 'Flash : désactivé')
+  await expect(flash.locator('path[d="M3 3l18 18"]')).toHaveCount(1) // éclair barré
+  await flash.click()
+  await expect(flash).toHaveAttribute('aria-label', 'Flash : activé')
+  await expect(flash.locator('path[d="M3 3l18 18"]')).toHaveCount(0)
+  await flash.click()
+  await expect(flash).toHaveAttribute('aria-label', 'Flash : automatique')
+  await flash.click()
+  await expect(flash).toHaveAttribute('aria-label', 'Flash : désactivé')
+  await flash.click() // « Oui » en quittant
+  await fermer(camera)
+
+  camera = await ouvrirCamera() // même session
+  await expect(camera.locator('.camera__flash')).toHaveAttribute('aria-label', 'Flash : désactivé')
+  await camera.locator('.camera__flash').click()
+  await fermer(camera)
+
+  await page.reload() // session suivante
+  camera = await ouvrirCamera()
+  await expect(camera.locator('.camera__flash')).toHaveAttribute('aria-label', 'Flash : désactivé')
+  await fermer(camera)
+
+  await page.goto('/?demo-moments=nonvue&sans-torche')
+  camera = await ouvrirCamera()
+  await expect(camera.locator('.camera__flash')).toHaveCount(0)
+})

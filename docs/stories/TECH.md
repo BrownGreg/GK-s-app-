@@ -56,12 +56,16 @@ const stream = await navigator.mediaDevices.getUserMedia({
 - `prefers-reduced-motion: reduce` : pas de zoom d'ouverture, fondu de 120 ms, barre du moment courant affichée pleine sans animation (la minuterie tourne quand même).
 - Lisibilité sur photo : les dégradés haut et bas sont **toujours** présents. Le texte reste crème `#F4EFE6`, avec une légère ombre `0 1px 2px rgba(0,0,0,.4)` pour l'en-tête.
 
-## 5. Anneau segmenté (composant `StoryRing`)
+## 5. Halo (composant `StoryHalo`)
 
-- SVG, un `<circle>` par segment, avec `pathLength="100"`, `stroke-dasharray="{100/n − 4} 100"` et `stroke-dashoffset="{−(i·100/n) − 2}"`, le tout tourné de −90°.
-- n ≥ 9 : un seul cercle plein.
-- Couleurs : non vu `#D4AE5C` ; vu `rgba(244,239,230,.38)` sur navy. Sur fond crème : or foncé `#8E6A22` et `rgba(14,26,46,.3)`.
-- Le composant est purement visuel (`aria-hidden`). Le libellé accessible est porté par le bouton parent : « Voir les 3 moments de Kim, 2 non vus ».
+- Remplace l'ancien anneau segmenté `StoryRing` (supprimé). Un `<span>` en bordure arrondie, posé en absolu sur le cadre de l'avatar, sans animation.
+- État calculé par `etatHalo(anneau, { proprietaire })` (`storiesLogic.js`) : `none` sans moment actif ; `new` dès qu'**un** moment est non vu ; sinon `seen`. Ta propre story est toujours `seen`.
+- Styles (`HALOS` dans `StoryHalo.jsx`) :
+  - navy : `new` = `2.5px solid #D4AE5C` + `box-shadow: 0 0 12px 1px rgba(212,174,92,.55)` ; `seen` = `2px solid #8A93A3`, sans ombre ;
+  - crème : `new` = `#A68026` + lueur `rgba(166,128,38,.45)` ; `seen` = `#8A8F99`.
+- Pendant un envoi, le halo cède la place à l'arc SVG de progression (inchangé) ; la pastille « ! » d'échec est inchangée.
+- Le composant est purement visuel (`aria-hidden`, `data-halo` pour les tests). Le libellé accessible est porté par le bouton parent : « Voir les moments de Kim, 2 non vus ».
+- Caméra : `flash` démarre à `'off'` à chaque montage de `CameraMoments` (aucune persistance) ; cycle `['off', 'on', 'auto']`.
 
 ## 6. Hors ligne et cache
 

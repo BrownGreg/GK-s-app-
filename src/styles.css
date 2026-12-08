@@ -2260,10 +2260,15 @@ input.palette__perso {
   color: var(--gold);
 }
 .barre-moments__ajouter:focus-visible,
-.avatar-story:focus-visible,
-.moments-carte:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.avatar-story:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .avatar-story__cadre { position: relative; display: block; }
-.avatar-story__cadre .story-ring { position: absolute; inset: 0; }
+.avatar-story__cadre .story-halo { position: absolute; inset: 0; border-radius: 50%; box-sizing: border-box; pointer-events: none; }
+/* Carte du couple (Profil) : photo 58 px dans son halo, prénom, état. */
+.avatar-story--carte { width: auto; height: auto; min-width: 64px; min-height: 64px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); }
+.avatar-story--carte .avatar-story__visage { background: var(--sand-500); color: var(--ink); }
+.avatar-story--carte .avatar-story__initiale { font-size: 29px; }
+.avatar-story__nom { font-size: 14px; font-weight: 500; line-height: 1.2; }
+.avatar-story__sous { font-size: 12px; color: var(--ink-soft); line-height: 1.2; margin-top: -4px; }
 .avatar-story__visage {
   position: absolute;
   inset: 5px;
@@ -2306,54 +2311,6 @@ input.palette__perso {
   box-shadow: 0 0 0 2px var(--navy-900);
 }
 
-.moments-profil { margin-bottom: 14px; }
-.moments-carte {
-  background: var(--cream-50);
-  color: var(--ink);
-  border: 0;
-  border-radius: 20px;
-  padding: 12px;
-  min-height: 104px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  text-align: left;
-  font: inherit;
-}
-.moments-carte__couverture {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--sand-300);
-  box-shadow: inset 0 0 0 2px transparent;
-  margin-bottom: 6px;
-  position: relative;
-}
-.moments-carte__couverture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.moments-carte__couverture--nonvu { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
-.moments-carte__nom { font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.15; }
-.moments-carte__texte { font-size: 13px; color: var(--ink-soft); line-height: 1.3; }
-.moments-carte--ajouter,
-.moments-carte--vide { background: transparent; color: var(--cream); border: 1px dashed rgba(245, 240, 230, 0.3); }
-.moments-carte--ajouter .moments-carte__texte,
-.moments-carte--vide .moments-carte__texte { color: var(--cream-dim); }
-.moments-carte__plus {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px dashed rgba(244, 239, 230, 0.5);
-  display: grid;
-  place-items: center;
-  font-size: 22px;
-  margin-bottom: 6px;
-}
-
-.feuille-rien .sheet { text-align: center; }
-.feuille-rien__avatar { display: flex; justify-content: center; margin: 4px 0 12px; }
 .avatar-story__visage--grand { position: relative; inset: auto; width: 72px; height: 72px; }
 .avatar-story__visage--grand .avatar-story__initiale { font-size: 32px; }
 .feuille-rien__texte { color: var(--ink-soft); margin: 0 0 18px; }
@@ -2778,8 +2735,8 @@ input.palette__perso {
   padding: 10px 14px; font-size: 14px; max-width: 80%; overflow-wrap: anywhere;
 }
 .visionneuse__bulle-meta { display: block; font-size: 12px; color: #5C6270; margin-top: 2px; }
-.visionneuse__statut { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 500; }
-.visionneuse__rond-vide { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--cream); }
+.visionneuse__statut { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 13px; color: rgba(244, 239, 230, 0.74); }
+.visionneuse__statut svg { width: 14px; height: 14px; flex: none; }
 .visionneuse__bande {
   display: flex; align-items: flex-end; gap: 10px; padding-top: 10px; overflow-x: auto;
   border-top: 1px solid rgba(244, 239, 230, 0.18); scrollbar-width: none;
@@ -2795,11 +2752,10 @@ input.palette__perso {
 .visionneuse__vignette--active .visionneuse__vignette-image { border: 2.5px solid var(--gold); }
 .visionneuse__vignette-image img { width: 100%; height: 100%; object-fit: cover; }
 .visionneuse__vignette-vu {
-  position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 50%;
-  background: rgba(11, 22, 40, 0.8); border: 1.5px solid var(--cream); display: grid; place-items: center; box-sizing: border-box;
+  position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: rgba(11, 22, 40, 0.6); color: var(--cream); display: grid; place-items: center;
 }
-.visionneuse__vignette-vu--oui { background: var(--cream); color: var(--navy-900); border: none; }
-.visionneuse__vignette-vu svg { width: 13px; height: 13px; }
+.visionneuse__vignette-vu svg { width: 10px; height: 10px; }
 .visionneuse__vignette-heure { font-size: 12px; color: rgba(244, 239, 230, 0.8); }
 .visionneuse__vignette--plus {
   width: 52px; height: 68px; margin-bottom: 20px; border-radius: 10px;
@@ -2849,7 +2805,29 @@ input.palette__perso {
   position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 8px;
   background: rgba(11, 22, 40, 0.62); color: var(--cream); font-size: 12px;
 }
-.calendrier__moment-vu { position: absolute; right: 6px; bottom: 6px; }
+.calendrier__moment-vu { position: absolute; right: 6px; top: 6px; bottom: auto; }
 
 /* Son avatar : l'appui long ouvre sa story ; pas de loupe ni de menu iOS. */
 .avatar-story--appui-long { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+
+/* Carte du couple avec Moments (1B) : deux photos côte à côte, puis le nom
+   du couple et « + Moment ». */
+.couple-carte--moments { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px 16px; }
+.couple-carte__photos { display: flex; align-items: flex-start; justify-content: center; gap: 28px; }
+/* Pastille ✎ : zone tactile de 44 px sur le coin de sa photo. */
+.couple-carte__personne { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--ink); }
+.couple-carte__changer {
+  position: absolute; top: 38px; left: 38px; width: 44px; height: 44px;
+  display: grid; place-items: center; cursor: pointer; z-index: 2;
+}
+.couple-carte__changer input { display: none; }
+.couple-carte__changer .couple-carte__badge { position: static; }
+.couple-carte__pied { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--sand-200); padding-top: 12px; }
+.couple-carte__pied .couple-carte__texte h2 { margin: 0 0 2px; }
+.couple-carte__pied .couple-carte__texte p { align-items: flex-start; }
+.couple-carte__pied .couple-carte__puce { margin-top: 0.45em; }
+.couple-carte__moment {
+  flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--ink);
+  background: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500;
+}
+.couple-carte__moment:focus-visible, .couple-carte__changer:focus-within { outline: 2px solid var(--gold-dark, #8E6A22); outline-offset: 2px; border-radius: 22px; }

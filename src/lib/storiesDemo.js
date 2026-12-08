@@ -98,9 +98,20 @@ export function creerDemoMoments(etats, profil) {
     }
   }
 
+  // Temps réel de démo : `await window.__momentsVueKim(id)` enregistre une
+  // vue de Kim puis prévient les abonnés, comme un INSERT story_views reçu
+  // par Realtime (tests E2E du « Vu » discret).
+  const abonnes = new Set()
+  window.__momentsVueKim = async (momentId) => {
+    await pret
+    await repo.marquerVu(momentId, PARTENAIRE.id)
+    abonnes.forEach((rappel) => rappel())
+  }
+  const ecouter = (_couple, rappel) => { abonnes.add(rappel); return () => abonnes.delete(rappel) }
+
   return {
     partenaire: PARTENAIRE,
     transport,
-    repo: { ...repo, listerFil: attendre(repo.listerFil), listerArchive: attendre(repo.listerArchive), urlsSignees: attendre(repo.urlsSignees) }
+    repo: { ...repo, ecouter, listerFil: attendre(repo.listerFil), listerArchive: attendre(repo.listerArchive), urlsSignees: attendre(repo.urlsSignees) }
   }
 }

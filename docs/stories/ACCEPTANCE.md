@@ -3,11 +3,13 @@
 Chaque critère est formulé pour être vérifiable. Une case = un test automatisé quand c'est possible (U = unitaire, E = E2E Playwright, M = manuel sur iPhone).
 
 ## 1. Point d'entrée
-- [ ] (E) Sans aucun moment actif chez le partenaire, son avatar n'a pas d'anneau ; un tap ouvre la feuille « Rien aujourd'hui ».
-- [ ] (U) `StoryRing` avec n = 3 et 1 vu : 3 cercles, le premier en couleur « vu », les deux autres en or. Avec n = 9 : 1 cercle plein.
-- [ ] (E) Après avoir vu tous les moments, l'anneau passe à l'état « vu » sans rechargement.
+- [ ] (E) Sans aucun moment actif chez le partenaire, son avatar n'a pas de halo ; un tap ouvre la feuille « Rien aujourd'hui ».
+- [ ] (U) `StoryHalo` : `new` = trait 2,5 px `#D4AE5C` avec lueur ; `seen` = 2 px `#8A93A3` sans lueur ; `none` = rien ; variante crème `#A68026` / `#8A8F99` ; aucune animation.
+- [ ] (U) `etatHalo` : 1 moment non vu sur 3 donne `new` ; tout vu donne `seen` ; aucun moment donne `none`.
+- [ ] (E) Après avoir vu tous les moments, le halo passe à l'état « vu » sans rechargement.
 - [ ] (E) L'en-tête de **chacun** des 6 onglets contient « + », l'avatar du partenaire et le sien, avec des zones tactiles ≥ 44 × 44 px.
-- [ ] (E) Le Profil affiche la section « Moments du jour » avec les deux cartes et leurs états.
+- [ ] (E) Le Profil n'a plus de section « Moments du jour ». La carte du couple montre les deux photos (58 px, 28 px d'écart, sans chevauchement) avec halo, prénom et « nouveau » / « en ligne » ; un tap sur la photo du partenaire ouvre la visionneuse ; « + Moment » ouvre la feuille Source.
+- [ ] (E) Caméra : le flash est « Non » (« Flash : désactivé », éclair barré) à chaque ouverture, même si « Oui » avait été choisi avant ; cycle Non → Oui → Auto ; masqué sans `torch`.
 
 ## 2. Ajout
 - [ ] (E) Galerie : choisir 3 images ouvre l'aperçu avec « 1 / 3 » et 3 vignettes ; en choisir 12 en garde 10 et affiche le toast de limite.
@@ -31,7 +33,7 @@ Chaque critère est formulé pour être vérifiable. Une case = un test automati
 - [ ] (E) Glisser de 150 px vers le bas ferme la visionneuse, et le focus revient sur l'avatar d'origine.
 - [ ] (E) Clavier : ← → Espace Échap fonctionnent.
 - [ ] (E) Avec `prefers-reduced-motion: reduce` émulé, l'ouverture ne déclenche aucune animation de transformation.
-- [ ] (E) Un moment affiché ≥ 1 s est enregistré dans `story_views`. L'auteur voit « Vu par Kim à HH:MM » en temps réel (2 contextes navigateur).
+- [ ] (E) Un moment affiché ≥ 1 s est enregistré dans `story_views`. L'auteur voit, en temps réel, un œil et « Kim » (lecteur d'écran : « Vu par Kim à HH:MM ») ; avant la vue, aucun texte « vu ». Seules les vignettes vues portent la pastille œil.
 - [ ] (E) Un tap sur un emoji enregistre 1 réaction ; un tap sur un autre la remplace ; un tap sur le même la supprime.
 - [ ] (E) Le focus sur le champ de réponse met la story en pause ; l'envoi crée une ligne `story_replies` visible chez l'auteur.
 - [ ] (E) Supprimer son moment : la ligne et l'objet Storage disparaissent, et le partenaire ne le voit plus (temps réel).
