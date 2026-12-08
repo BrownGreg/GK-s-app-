@@ -157,15 +157,23 @@ test('ma story : vu / pas vu, bande de vignettes, suppression jusqu’à fermetu
   await expect(dialogue).toBeVisible()
   await expect(dialogue.locator('.visionneuse__nom')).toHaveText('Toi')
   await expect(page.getByRole('button', { name: 'Réagir ❤️' })).toHaveCount(0)
-  await expect(dialogue.locator('.visionneuse__statut')).toContainText(/Vu par Kim à \d\d:\d\d/)
+  // « Vu » discret : un œil et le prénom ; la phrase complète pour les lecteurs d'écran.
+  const statut = dialogue.locator('.visionneuse__statut')
+  await expect(statut.locator('[aria-hidden="true"]').filter({ hasText: /./ })).toHaveText('Kim')
+  await expect(statut.locator('svg')).toHaveCount(1)
+  await expect(statut.locator('.sr-only')).toHaveText(/^Vu par Kim à \d\d:\d\d$/)
 
   const vignettes = dialogue.locator('.visionneuse__bande').getByRole('button', { name: /^Moment de/ })
   await expect(vignettes).toHaveCount(2)
   await expect(vignettes.nth(0)).toHaveAccessibleName(/vu par Kim$/)
   await expect(vignettes.nth(1)).toHaveAccessibleName(/pas encore vu$/)
+  // Pastille œil sur les seules vignettes vues.
+  await expect(vignettes.nth(0).locator('.visionneuse__vignette-vu')).toHaveCount(1)
+  await expect(vignettes.nth(1).locator('.visionneuse__vignette-vu')).toHaveCount(0)
   await vignettes.nth(1).click()
   await expect(position(page)).toContainText('Moment 2 sur 2')
-  await expect(dialogue.locator('.visionneuse__statut')).toHaveText('Pas encore vu')
+  await expect(statut).toHaveCount(0) // pas encore vu : rien
+  await expect(dialogue.getByText('Pas encore vu')).toHaveCount(0)
   await expect(dialogue.getByRole('button', { name: 'Ajouter un moment' })).toBeVisible()
 
   await dialogue.getByRole('button', { name: 'Supprimer ce moment' }).click()
@@ -188,4 +196,22 @@ test('lecture automatique : 5 s par moment, puis fermeture après le dernier', a
   await page.keyboard.press('ArrowRight')
   await expect(position(page)).toContainText('Moment 3 sur 3')
   await expect(visionneuse(page)).toHaveCount(0, { timeout: 8000 })
+})
+
+test('ma story : le « Vu » apparaît quand Kim regarde (Realtime), sans rouvrir', async ({ page }) => {
+  await page.goto('/?demo-moments=nonvue,moi')
+  await appuiLong(page, monAvatar(page))
+  const dialogue = page.getByRole('dialog', { name: 'Tes moments' })
+  await dialogue.locator('.visionneuse__bande').getByRole('button', { name: /pas encore vu$/ }).click()
+  await page.keyboard.press(' ') // pause
+  await expect(position(page)).toContainText('Moment 2 sur 2')
+  const statut = dialogue.locator('.visionneuse__statut')
+  await expect(statut).toHaveCount(0)
+  await expect(dialogue.locator('.visionneuse__vignette-vu')).toHaveCount(1)
+
+  await page.evaluate(() => window.__momentsVueKim('demo-profil-e2e-1')) // ton 2e moment
+  await expect(statut).toBeVisible()
+  await expect(statut.locator('svg')).toHaveCount(1)
+  await expect(statut.locator('.sr-only')).toHaveText(/^Vu par Kim à \d\d:\d\d$/)
+  await expect(dialogue.locator('.visionneuse__vignette-vu')).toHaveCount(2)
 })

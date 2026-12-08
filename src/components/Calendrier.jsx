@@ -45,9 +45,9 @@ function GrilleMoments({ titre, moments, urls, deMoi, partenaire, onOuvrir }) {
             <button key={m.id} className="calendrier__moment" onClick={() => onOuvrir(i)} aria-label={label}>
               {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" crossOrigin="anonymous" onError={masquerImage} />}
               <span className="calendrier__moment-heure" aria-hidden="true">{heure}</span>
-              {deMoi && (
-                <span className={`visionneuse__vignette-vu calendrier__moment-vu${vu ? ' visionneuse__vignette-vu--oui' : ''}`} aria-hidden="true">
-                  {vu && <svg viewBox="0 0 24 24" width="13" height="13"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>}
+              {vu && (
+                <span className="visionneuse__vignette-vu calendrier__moment-vu" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="10" height="10"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>
                 </span>
               )}
             </button>

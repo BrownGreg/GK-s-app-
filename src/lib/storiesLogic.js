@@ -75,6 +75,15 @@ export function vuParPartenaireLe(moment) {
 
 // État de l'anneau d'une story, vue par `spectateurId`.
 // segments : un booléen « vu » par moment, dans l'ordre chronologique.
+// Halo autour d'une photo (SPEC §2) : 'new' s'il reste un moment actif non
+// vu, 'seen' si tout est vu (ou s'il s'agit de ses propres moments), 'none'
+// s'il n'y a rien en ligne.
+export function etatHalo(anneau, { proprietaire = false } = {}) {
+  if (!anneau?.total) return 'none'
+  if (proprietaire) return 'seen'
+  return anneau.nonVus > 0 ? 'new' : 'seen'
+}
+
 export function etatAnneau(moments, spectateurId) {
   const segments = ordonnerMoments(moments).map((m) => !!vuLe(m, spectateurId))
   const vus = segments.filter(Boolean).length

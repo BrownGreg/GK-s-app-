@@ -21,7 +21,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
 ## 1. Partager (§8.1 et §8.2), sur le téléphone A
 
 - [ ] **1.1** Toucher « + » › Prendre une photo › 2 photos › Suivant › écrire une légende › « Partager les 2 ».
-  Attendu : retour immédiat à l'écran, puis le bandeau « Envoi des moments… » avec « 1 sur 2 », puis « 2 moments partagés avec … ». Ton avatar prend un anneau crème.
+  Attendu : retour immédiat à l'écran, puis le bandeau « Envoi des moments… » avec « 1 sur 2 », puis « 2 moments partagés avec … ». Ton avatar prend un halo gris.
 - [ ] **1.1 bis** Avec la caméra avant, prendre un selfie. Attendu : dans l'aperçu puis dans la story, la photo est dans le même sens que dans le viseur (le texte d'un t-shirt apparaît à l'envers, comme dans un miroir).
 - [ ] **1.2** Refaire un partage de 3 photos, et verrouiller l'iPhone pendant le bandeau d'envoi. Le déverrouiller.
   Attendu : l'envoi reprend ou est terminé. Aucun moment en double, aucun moment perdu.
@@ -34,7 +34,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
 - [ ] **2.3** Réagir 🔥, puis écrire un petit mot et l'envoyer.
   Attendu : un toast confirme chaque action.
 - [ ] **2.4** Sur A, ouvrir sa story. Attendu, sans recharger :
-  - « Vu par … à hh:mm » ;
+  - un œil et le prénom de B (rien avant que B ait vu) ;
   - « 🔥 … a réagi » ;
   - le mot reçu.
 - [ ] **2.5** Sur A, ouvrir Profil › Message du jour. Attendu : le mot de B apparaît sous son message du jour, avec « Sur ton moment de hh:mm ». Toucher ce lien ouvre ta story sur ce moment.
@@ -54,7 +54,7 @@ Rien de ceci n'a été fait. Chaque point attend ton accord explicite.
 
 ## 4. Le lendemain (§8.6)
 
-- [ ] **4.1** 24 h après le partage, l'anneau a disparu des deux côtés.
+- [ ] **4.1** 24 h après le partage, le halo a disparu des deux côtés.
 - [ ] **4.2** Ouvrir To-do › Calendrier : le jour porte un anneau doré.
   Toucher ce jour. Attendu : les moments de chacun, triés par heure. Les réactions et les mots sont visibles en lecture seule.
 

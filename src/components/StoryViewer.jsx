@@ -332,6 +332,16 @@ export default function StoryViewer({
   const reactionsArchive = mode === 'archive' ? (courant.reactions || []).filter((r) => r.profil_id !== courant.author_id) : []
   const motsArchive = mode === 'archive' ? (courant.mots || []) : []
 
+  // « Vu » discret (SPEC §7b) : œil + prénom, rien tant que ce n'est pas vu ;
+  // le lecteur d'écran entend « Vu par Kim à 14:40 ».
+  const vuDiscret = vuLe ? (
+    <p className="visionneuse__statut">
+      <IconeOeil />
+      <span aria-hidden="true">{t('moments.own.seenAt', { name: nom })}</span>
+      <span className="sr-only">{t('moments.own.seenAtSr', { name: nom, time: formaterHeure(vuLe, langue) })}</span>
+    </p>
+  ) : null
+
   const classes = [
     'visionneuse',
     reduit ? 'visionneuse--reduit' : '',
@@ -481,13 +491,7 @@ export default function StoryViewer({
                 ))}
               </div>
             )}
-            {deMoi && (
-              <p className="visionneuse__statut">
-                {vuLe
-                  ? <><IconeOeil />{t('moments.own.seenAt', { name: nom, time: formaterHeure(vuLe, langue) })}</>
-                  : <><span className="visionneuse__rond-vide" aria-hidden="true" />{t('moments.own.notSeen')}</>}
-              </p>
-            )}
+            {deMoi && vuDiscret}
           </div>
         )}
 
@@ -504,11 +508,7 @@ export default function StoryViewer({
                 ))}
               </div>
             )}
-            <p className="visionneuse__statut">
-              {vuLe
-                ? <><IconeOeil />{t('moments.own.seenAt', { name: nom, time: formaterHeure(vuLe, langue) })}</>
-                : <><span className="visionneuse__rond-vide" aria-hidden="true" />{t('moments.own.notSeen')}</>}
-            </p>
+            {vuDiscret}
             <div className="visionneuse__bande">
               {liste.map((m, i) => {
                 const h = formaterHeure(heureAffichee(m), langue)
@@ -523,7 +523,7 @@ export default function StoryViewer({
                   >
                     <span className="visionneuse__vignette-image">
                       {urls[m.storage_path] && <img src={urls[m.storage_path]} alt="" crossOrigin="anonymous" onError={masquerImage} />}
-                      <span className={`visionneuse__vignette-vu${vu ? ' visionneuse__vignette-vu--oui' : ''}`} aria-hidden="true">{vu && <IconeOeil />}</span>
+                      {vu && <span className="visionneuse__vignette-vu" aria-hidden="true"><IconeOeil /></span>}
                     </span>
                     <span className="visionneuse__vignette-heure" aria-hidden="true">{h}</span>
                   </button>

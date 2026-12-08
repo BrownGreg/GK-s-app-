@@ -8,7 +8,8 @@ import { capturerVideo, libererLot, placesRestantes, preparerFichier } from '../
 import { BottomSheet } from './BottomSheet'
 
 const CLE_FACING = 'moments.facingMode'
-const FLASHS = ['auto', 'on', 'off']
+// Flash : « Non » à chaque ouverture (pas de mémorisation), puis Non → Oui → Auto.
+const FLASHS = ['off', 'on', 'auto']
 
 // SPEC §4b : cause → clé du texte d'aide.
 export function causeErreurCamera(err) {
@@ -42,7 +43,7 @@ export default function CameraMoments({ partenaire, actifs = 0, onSuivant, onFer
   const [etat, setEtat] = useState('demarrage') // demarrage | pret | erreur
   const [cause, setCause] = useState(null)
   const [torche, setTorche] = useState(false)
-  const [flash, setFlash] = useState('auto')
+  const [flash, setFlash] = useState('off')
   const [lot, setLot] = useState([])
   const [eclair, setEclair] = useState(false)
   const [occupe, setOccupe] = useState(false)
@@ -252,9 +253,12 @@ export default function CameraMoments({ partenaire, actifs = 0, onSuivant, onFer
           <button
             className="camera__rond camera__flash"
             onClick={() => setFlash((f) => FLASHS[(FLASHS.indexOf(f) + 1) % FLASHS.length])}
-            aria-label={t('moments.camera.flashLabel', { mode: t(`moments.camera.flash.${flash}`) })}
+            aria-label={t('moments.camera.flashLabel', { mode: t(`moments.camera.flashState.${flash}`) })}
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M13 3L6 13h5l-1 8 7-10h-5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 3L6 13h5l-1 8 7-10h-5z" />
+              {flash === 'off' && <path d="M3 3l18 18" />}
+            </svg>
             {t(`moments.camera.flash.${flash}`)}
           </button>
         ) : <span className="camera__rond camera__rond--vide" aria-hidden="true" />}

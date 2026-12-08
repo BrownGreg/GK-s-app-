@@ -57,7 +57,7 @@ test('Partager : retour immédiat, bandeau d’envoi puis succès, anneau crème
   const succes = page.getByRole('status').filter({ hasText: '3 moments partagés avec Kim' })
   await expect(succes).toBeVisible()
   await expect(succes).toContainText(/Visibles jusqu’à demain \d\d:\d\d/)
-  await expect(monAvatar(page).locator('circle[stroke="#F4EFE6"]')).toHaveCount(1)
+  await expect(monAvatar(page).locator('[data-halo]')).toHaveAttribute('data-halo', 'seen')
   await expect(succes).toHaveCount(0, { timeout: 6000 }) // se ferme seul après 4 s
 })
 
@@ -70,7 +70,7 @@ test('succès : « Voir » ouvre ta story, dans l’ordre du lot, avec la légen
   const story = page.getByRole('dialog', { name: 'Tes moments' })
   await expect(story.locator('[aria-live="polite"]')).toContainText('Moment 1 sur 2')
   await expect(story.locator('.visionneuse__legende')).toHaveText('Le marché ce matin')
-  await expect(story.locator('.visionneuse__statut')).toHaveText('Pas encore vu')
+  await expect(story.locator('.visionneuse__statut')).toHaveCount(0) // pas encore vu : rien
 })
 
 test('hors ligne : « Sera envoyé à ton retour », envoi au retour du réseau', async ({ page, context }) => {

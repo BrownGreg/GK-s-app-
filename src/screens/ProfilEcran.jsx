@@ -10,7 +10,7 @@ import { useMessagesJour } from '../lib/useMessagesJour'
 import { messageDe, reactionDe } from '../lib/messagesJourLogic'
 import { motsSurMoments } from '../lib/storiesLogic'
 import { BulleMessage, MotMoment } from '../components/MessageJour'
-import { SectionMomentsProfil } from '../components/MomentsEntree'
+import { PhotosMoments } from '../components/MomentsEntree'
 
 const PALETTE_COULEURS = [
   // chauds
@@ -204,6 +204,8 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
   const { messages, recharger: rechargerMessages, reagir } = useMessagesJour(jourMessage, jourMessage, {
     actif: isRemote && !!partenaire, profil, t
   })
+  // L'autre côté Moments (en démo locale, le/la partenaire simulé·e).
+  const autre = partenaireMoments || partenaire
   const monMessage = messageDe(messages, profil.id, jourMessage)
   // Mots reçus aujourd'hui sur mes moments : aussi dans les Messages du jour (6b).
   const motsRecus = moments && partenaire
@@ -384,38 +386,62 @@ export default function ProfilEcran({ profil, partenaire, onFermer, onAvatar, on
       </header>
 
       <div className="profil-ecran__corps">
-        <div className="couple-carte">
-          <div className="couple-carte__avatars">
-            <label className="couple-carte__avatar couple-carte__avatar--moi">
-              {profil.avatar_url ? <img src={profil.avatar_url} alt="" /> : <span>{(profil.prenom || '?')[0]}</span>}
-              <span className="couple-carte__badge">{envoiAvatar ? '…' : '✎'}</span>
-              <input type="file" accept="image/*" onChange={choisirPhoto} disabled={envoiAvatar} />
-            </label>
-            {partenaire && (
-              <div className="couple-carte__avatar couple-carte__avatar--partenaire">
-                {partenaire.avatar_url ? <img src={partenaire.avatar_url} alt="" /> : <span>{(partenaire.prenom || '?')[0]}</span>}
+        <div className={`couple-carte${moments ? ' couple-carte--moments' : ''}`}>
+          {moments ? (
+            <>
+              <PhotosMoments
+                profil={profil}
+                partenaire={autre}
+                moments={moments}
+                {...actionsMoments}
+                surMaPhoto={
+                  // Changer sa photo de profil : la pastille ✎ (le tap sur la photo ouvre sa story).
+                  <label className="couple-carte__changer" title={t('profil_changer_photo')}>
+                    <span className="couple-carte__badge" aria-hidden="true">{envoiAvatar ? '…' : '✎'}</span>
+                    <input type="file" accept="image/*" onChange={choisirPhoto} disabled={envoiAvatar} aria-label={t('profil_changer_photo')} />
+                  </label>
+                }
+              />
+              <div className="couple-carte__pied">
+                <div className="couple-carte__texte">
+                  <h2>{profil.prenom}{autre ? ` & ${autre.prenom}` : ''}</h2>
+                  <p>
+                    <span className={`couple-carte__puce${partenaire ? ' on' : ''}`} />
+                    {partenaire ? t('profil_relies') : t('en_attente_moitie')}
+                  </p>
+                </div>
+                <button className="couple-carte__moment" onClick={actionsMoments?.onAjouter}>
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
+                  {t('moments.profile.addMoment')}
+                </button>
               </div>
-            )}
-          </div>
-          <div className="couple-carte__texte">
-            <h2>{profil.prenom}{partenaire ? ` & ${partenaire.prenom}` : ''}</h2>
-            <p>
-              <span className={`couple-carte__puce${partenaire ? ' on' : ''}`} />
-              {partenaire ? t('profil_relies') : t('en_attente_moitie')}
-            </p>
-          </div>
+            </>
+          ) : (
+            <>
+              <div className="couple-carte__avatars">
+                <label className="couple-carte__avatar couple-carte__avatar--moi">
+                  {profil.avatar_url ? <img src={profil.avatar_url} alt="" /> : <span>{(profil.prenom || '?')[0]}</span>}
+                  <span className="couple-carte__badge">{envoiAvatar ? '…' : '✎'}</span>
+                  <input type="file" accept="image/*" onChange={choisirPhoto} disabled={envoiAvatar} />
+                </label>
+                {partenaire && (
+                  <div className="couple-carte__avatar couple-carte__avatar--partenaire">
+                    {partenaire.avatar_url ? <img src={partenaire.avatar_url} alt="" /> : <span>{(partenaire.prenom || '?')[0]}</span>}
+                  </div>
+                )}
+              </div>
+              <div className="couple-carte__texte">
+                <h2>{profil.prenom}{partenaire ? ` & ${partenaire.prenom}` : ''}</h2>
+                <p>
+                  <span className={`couple-carte__puce${partenaire ? ' on' : ''}`} />
+                  {partenaire ? t('profil_relies') : t('en_attente_moitie')}
+                </p>
+              </div>
+            </>
+          )}
         </div>
 
         {erreur && <p className="erreur-texte">{erreur}</p>}
-
-        {moments && (
-          <SectionMomentsProfil
-            profil={profil}
-            partenaire={partenaireMoments}
-            moments={moments}
-            {...actionsMoments}
-          />
-        )}
 
         {isRemote && partenaire && (
           <>

@@ -17,23 +17,25 @@ Nom produit : **Moments** (EN : *Moments*). « Story » reste le terme technique
 **Où :** l'en-tête de chaque onglet (Carte, Listes, To-do, Envies, Demandes, Assistant), à droite du titre, dans cet ordre :
 
 1. **Bouton « + »** (44 px, bordure crème en pointillés) : ouvre la feuille Source (§3).
-2. **Avatar du/de la partenaire** (34 px visibles dans une zone tactile de 48 px), entouré d'un anneau :
-   - **Non vue** : anneau doré `#D4AE5C` découpé en `n` segments (n = nombre de moments actifs), 4 % d'espace entre les segments. À partir de 9 moments, l'anneau devient plein.
-   - **En partie vue** : les segments déjà vus passent en crème à 38 % d'opacité, dans l'ordre chronologique.
-   - **Vue** : un anneau fin crème à 38 %, qui reste tappable pendant 24 h.
-   - **Aucune** : pas d'anneau. Un tap ouvre la feuille « Rien aujourd'hui » (§9a).
+2. **Avatar du/de la partenaire** (34 px visibles dans une zone tactile de 48 px), entouré d'un **halo** (composant `StoryHalo`, un trait continu, sans segments ni animation) :
+   - **Nouveau** (`new`) : au moins un moment non vu, quel que soit leur nombre. Trait de 2,5 px `#D4AE5C` et une lueur douce `0 0 12px 1px rgba(212,174,92,.55)`.
+   - **Vu** (`seen`) : tout a été vu. Trait gris de 2 px `#8A93A3`, sans lueur. L'avatar reste tappable pendant 24 h.
+   - **Aucun** (`none`) : pas de halo. Un tap ouvre la feuille « Rien aujourd'hui » (§9a).
+   - Sur fond crème (carte du Profil) : or `#A68026` avec la lueur `rgba(166,128,38,.45)`, et gris `#8A8F99`.
    - Tap : la visionneuse s'ouvre sur le **premier moment non vu**, ou sur le premier moment si tout a été vu.
-3. **Ton avatar** : ouvre le Profil, comme aujourd'hui. Il porte en plus :
-   - un anneau crème plein si tu as une story active (le tap ouvre alors **ta** story, §7, et le Profil reste accessible depuis ta story et depuis l'avatar du Profil) ;
+3. **Ton avatar** : un tap ouvre le Profil, comme aujourd'hui. Il porte en plus :
+   - le halo gris « vu » si tu as une story active ; un **appui long** (500 ms) ouvre alors **ta** story (§7b) ;
    - un arc doré de progression pendant un envoi ;
    - une pastille rouge « ! » quand un envoi a échoué.
 
-> Arbitrage à confirmer : quand tu as une story active, le tap sur ton avatar ouvre ta story et non le Profil. Une alternative est de garder Profil au tap et d'ouvrir ta story par un appui long. Implémente la première option derrière une constante `OWN_AVATAR_TAP = 'story' | 'profile'`.
+> Arbitrage validé : `OWN_AVATAR_TAP = 'profile'`. Le tap garde l'accès au Profil (humeur, GIF, message du jour), l'appui long ouvre ta story. L'en-tête garde la même disposition.
 
-**Profil :** ajoute une section **« Moments du jour »** entre la carte du couple et « Ton humeur ». Elle contient deux cartes côte à côte :
-- **Carte de Kim** : couverture = dernier moment, cadre or foncé `#8E6A22` si non vu, prénom, « N nouveaux moments · HH:MM ». Tap → visionneuse.
-- **Ta carte** : en pointillés, « + Partager un moment » s'il n'y a rien ; sinon couverture de ton dernier moment et « N moments · vus/pas vus ».
-- Le bouton calendrier de l'en-tête du Profil ouvre le calendrier (§8).
+**Profil :** pas de section « Moments du jour ». La **carte du couple** porte les deux photos côte à côte :
+- photos de 58 px, séparées de 28 px, sans chevauchement, chacune avec son halo (variante crème), le prénom (« Toi », « Kim ») et un sous-texte : « nouveau » (halo `new`) ou « en ligne » (halo `seen`), rien sans story ;
+- tap sur la photo de Kim → sa story (premier moment non vu), ou « Rien aujourd'hui » sans story ; tap sur ta photo → ta story, ou la feuille Source si tu n'as rien partagé. Cibles ≥ 44 px, libellé accessible sur le bouton (prénom et sous-texte restent hors du bouton) ;
+- la pastille ✎ sur ta photo change ta photo de profil ;
+- un bouton **« + Moment »** à droite du nom du couple ouvre la feuille Source (§3) ;
+- le bouton calendrier de l'en-tête du Profil ouvre le calendrier (§8).
 
 La **variante B** (point doré sur l'avatar seul, cartes Profil seulement) n'est **pas** implémentée.
 
@@ -52,7 +54,7 @@ Bottom sheet existante avec poignée, fond assombri à 62 %.
 Plein écran, au-dessus de la barre d'onglets.
 
 - Viseur : `getUserMedia({ video: { facingMode, width: {ideal: 1920}, height: {ideal: 1080} }, audio: false })`. Caméra arrière (`environment`) par défaut. Le dernier choix est mémorisé (localStorage `moments.facingMode`).
-- En haut : **Fermer** (×), la pastille « Pour Kim · 24 h » et **Flash** (Auto / Oui / Non). Le flash n'est affiché que si la piste vidéo expose `torch` dans `getCapabilities()`. Sans torche, on n'invente pas de flash. Avec la caméra avant, le flash est masqué.
+- En haut : **Fermer** (×), la pastille « Pour Kim · 24 h » et **Flash**. Le flash vaut **« Non » à chaque ouverture** de la caméra (le dernier choix n'est pas mémorisé) ; un tap fait Non → Oui → Auto → Non. « Non » s'affiche avec un éclair barré, libellé accessible « Flash : désactivé » (« activé », « automatique »). Le flash n'est affiché que si la piste vidéo expose `torch` dans `getCapabilities()`. Sans torche, on n'invente pas de flash. Avec la caméra avant, le flash est masqué.
 - En bas : **vignette Galerie** (ajoute des photos au lot en cours), **Déclencheur** de 80 px, **Basculer** avant/arrière.
 - Le déclencheur capture la frame courante dans un canvas, puis ajoute la photo au **lot**. On reste dans la caméra pour enchaîner. Retour : un léger flash blanc de 120 ms, supprimé si `prefers-reduced-motion`, et `navigator.vibrate?.(10)`.
 - Dès qu'il y a 1 photo : une bande de vignettes et « N dans le lot » apparaissent, avec un bouton **Suivant** qui mène à l'aperçu.
@@ -119,8 +121,8 @@ Commune à la story de l'autre et à la sienne. Elle s'ouvre en plein écran, pa
 
 - Pas de zone de réaction. À la place :
   - les réactions et mots reçus pour le moment affiché : « ❤️ Kim a réagi », puis les bulles des mots avec leur heure ;
-  - le statut du moment : « Vu par Kim à 14:40 » (œil) ou « Pas encore vu » ;
-  - une **bande de vignettes** de tous ses moments actifs, chacune avec une pastille œil (vu) ou un rond vide (pas vu). Un tap mène au moment, et une case « + » en bout de bande ouvre la Source.
+  - un « vu » discret : une fois le moment vu, un œil de 14 px et le prénom seul (« Kim »), 13 px, crème à 74 %. Le lecteur d'écran lit « Vu par Kim à 14:40 ». Tant que le moment n'est pas vu, rien ne s'affiche ;
+  - une **bande de vignettes** de tous ses moments actifs ; seules les vignettes vues portent une pastille œil de 16 px (pas de rond vide). Un tap mène au moment, et une case « + » en bout de bande ouvre la Source.
 - **Supprimer** (corbeille dans l'en-tête) : met en pause et ouvre une feuille de confirmation. « Supprimer ce moment ? Il disparaît pour Kim et de votre calendrier. Sa réaction et son mot seront supprimés aussi. » [Supprimer] (rouge `#A83A28`, texte blanc) [Annuler]. Après suppression, on passe au moment suivant, ou on ferme s'il n'en reste aucun. Aucune notification n'est envoyée.
 
 ## 8. Archive dans le calendrier
@@ -134,7 +136,7 @@ Commune à la story de l'autre et à la sienne. Elle s'ouvre en plein écran, pa
 - **Détail du jour** (tap sur un jour) : titre « Samedi 5 décembre », retour vers le mois, puis dans l'ordre :
   1. le message du jour (existant) ;
   2. « Moments de Kim · N » en grille de 3 colonnes (vignettes 3:4, heure en bas à gauche) ;
-  3. « Tes moments · N », avec en plus une pastille œil vu/pas vu.
+  3. « Tes moments · N », avec une pastille œil de 16 px sur les seuls moments vus.
 - Un tap sur une vignette ouvre la visionneuse en **mode archive** : mêmes gestes, réactions et mots affichés en lecture seule, pas de saisie, pas de suppression. La suppression ne se fait que pendant les 24 h, depuis sa story.
 
 ## 9. États vides et erreurs
@@ -155,7 +157,7 @@ Un tap sur son avatar sans anneau ouvre une petite feuille, pas un écran vide. 
 
 ## 10. Temps réel
 
-Chez les deux personnes, l'anneau, les cartes du Profil, les marques « vu » et les réactions reçues se mettent à jour en direct (Supabase Realtime), sans recharger la page. Une story de l'autre déjà ouverte ne change pas d'ordre en cours de lecture : les nouveaux moments s'ajoutent à la fin.
+Chez les deux personnes, le halo, les photos de la carte du couple, les marques « vu » et les réactions reçues se mettent à jour en direct (Supabase Realtime), sans recharger la page. Une story de l'autre déjà ouverte ne change pas d'ordre en cours de lecture : les nouveaux moments s'ajoutent à la fin.
 
 ## 11. Hors périmètre (v1)
 

@@ -63,7 +63,8 @@ test('détail du jour : message, puis moments de Kim, puis les tiens, triés par
   const kim = await grilles.nth(0).getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label')))
   expect(kim).toEqual(['Moment de 08:00', 'Moment de 14:15'])
   await expect(grilles.nth(1).getByRole('button')).toHaveAccessibleName('Moment de 09:00, vu par Kim')
-  await expect(grilles.nth(1).locator('.visionneuse__vignette-vu--oui')).toHaveCount(1)
+  await expect(grilles.nth(1).locator('.visionneuse__vignette-vu')).toHaveCount(1)
+  await expect(grilles.nth(0).locator('.visionneuse__vignette-vu')).toHaveCount(0) // ceux de Kim : pas de pastille
 
   await feuille.getByRole('button', { name: 'Retour au mois' }).click()
   await expect(feuille.locator('.calendrier__legende')).toBeVisible()
