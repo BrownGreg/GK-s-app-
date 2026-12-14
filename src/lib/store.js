@@ -225,6 +225,9 @@ const localStore = {
   async partenaire() { return null },
   // Mode local : un seul appareil, personne à notifier.
   async envoyerNotification() {},
+  async listerNotifications() { return [] },
+  async marquerNotificationsLues() {},
+  ecouterNotifications() { return () => {} },
   async demanderAssistant() { throw new Error('assistant_indisponible') },
   async activerNotifications() { throw new Error('notifications_non_disponibles') },
   async testerNotification() { throw new Error('notifications_non_disponibles') },
@@ -721,6 +724,35 @@ const remoteStore = {
       if (error) console.error('notifier-partenaire a échoué :', error.message, await detailErreurFonction(error))
       else if (data?.echecs?.length) console.warn('notification non délivrée :', data.echecs)
     } catch (e) { console.error('notifier-partenaire injoignable :', e) }
+  },
+
+  // Cloche : les dernières notifications reçues (écrites par les Edge Functions).
+  async listerNotifications(limite = 30) {
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('id, auteur_id, titre, corps, url, lue_le, cree_le')
+      .order('cree_le', { ascending: false })
+      .limit(limite)
+    if (error) throw error
+    return data || []
+  },
+
+  async marquerNotificationsLues() {
+    const { data: { user } } = await supabase.auth.getUser()
+    const { error } = await supabase
+      .from('notifications')
+      .update({ lue_le: new Date().toISOString() })
+      .eq('profil_id', user.id)
+      .is('lue_le', null)
+    if (error) throw error
+  },
+
+  ecouterNotifications(rappel) {
+    const canal = supabase
+      .channel(`notifications-${uid()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, rappel)
+      .subscribe()
+    return () => supabase.removeChannel(canal)
   },
 
   // Envoie une notification à soi-même et renvoie un diagnostic lisible :

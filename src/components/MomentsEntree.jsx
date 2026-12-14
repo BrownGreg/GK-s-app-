@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLangue } from '../lib/i18n'
 import { etatHalo } from '../lib/storiesLogic'
 import { BottomSheet } from './BottomSheet'
+import { BoutonCloche } from './ClocheNotifications'
 import { IconeProfil } from './Commun'
 import { StoryHalo } from './StoryHalo'
 
@@ -100,7 +101,8 @@ export function libellePartenaire(t, tn, partenaire, anneau) {
 export function BarreMoments({
   profil, partenaire, anneauPartenaire, anneauMoi, pastilleProfil = false,
   progressionEnvoi = null, echecEnvoi = false,
-  onAjouter, onVoirPartenaire, onRienAujourdhui, onVoirMoi, onOuvrirProfil, flottante = false
+  onAjouter, onVoirPartenaire, onRienAujourdhui, onVoirMoi, onOuvrirProfil, flottante = false,
+  cloche = null // { nonLues, onOuvrir } : cloche des notifications (mode connecté)
 }) {
   const { t, tn } = useLangue()
   const maStoryActive = anneauMoi?.total > 0
@@ -110,6 +112,7 @@ export function BarreMoments({
 
   return (
     <div className={`barre-moments${flottante ? ' barre-moments--flottante' : ''}`}>
+      {cloche && <BoutonCloche nonLues={cloche.nonLues} onClick={cloche.onOuvrir} />}
       <button className="barre-moments__ajouter" onClick={onAjouter} aria-label={t('moments.entry.add')} title={t('moments.entry.add')}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
           <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />

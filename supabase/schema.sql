@@ -1306,3 +1306,52 @@ end $$;
 -- consommer la notification d'un lot sans l'envoyer.
 revoke all on function reserver_notification_moments(uuid, uuid) from public, anon, authenticated;
 grant execute on function reserver_notification_moments(uuid, uuid) to service_role;
+
+-- ================================================ notifications (historique)
+-- Cloche de l'en-tête : écrite par les Edge Functions, lue par le/la destinataire.
+
+create table if not exists notifications (
+  id          uuid primary key default gen_random_uuid(),
+  profil_id   uuid not null references profils on delete cascade, -- destinataire
+  auteur_id   uuid references profils on delete set null,
+  titre       text not null,
+  corps       text not null default '',
+  url         text not null default '/',
+  tag         text, -- même tag = la nouvelle remplace l'ancienne, comme sur l'appareil
+  lue_le      timestamptz,
+  cree_le     timestamptz not null default now()
+);
+
+create index if not exists notifications_profil_cree on notifications (profil_id, cree_le desc);
+
+alter table notifications enable row level security;
+
+-- Lecture, « marquer comme lu » et suppression : ses propres notifications.
+-- Pas d'insertion côté client : seules les Edge Functions (clé service) écrivent.
+drop policy if exists notifications_lecture on notifications;
+create policy notifications_lecture on notifications for select
+  using (profil_id = auth.uid());
+
+drop policy if exists notifications_maj on notifications;
+create policy notifications_maj on notifications for update
+  using (profil_id = auth.uid())
+  with check (profil_id = auth.uid());
+
+drop policy if exists notifications_suppression on notifications;
+create policy notifications_suppression on notifications for delete
+  using (profil_id = auth.uid());
+
+-- Seule la colonne lue_le est modifiable par le client.
+revoke update on notifications from anon, authenticated;
+grant update (lue_le) on notifications to authenticated;
+
+-- Temps réel : la pastille de la cloche s'allume sans recharger.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table notifications;
+  end if;
+end $$;
