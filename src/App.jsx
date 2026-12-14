@@ -24,6 +24,8 @@ import { storiesRepo, transportEnvoi } from './lib/storiesRepo'
 import { creerFileEnvoi } from './lib/fileEnvoi'
 import { indexPremierNonVu } from './lib/storiesLogic'
 import { useSigne } from './lib/useSigne'
+import { useNotifications } from './lib/useNotifications'
+import { FeuilleNotifications } from './components/ClocheNotifications'
 import { creerDemoMoments, lireDemoMoments } from './lib/storiesDemo'
 // La caméra n'est chargée qu'à l'ouverture (bundle initial léger).
 const CameraMoments = lazy(() => import('./components/CameraMoments'))
@@ -254,6 +256,22 @@ export default function App() {
   }, [lienMoments, moments.charge, profil, partenaireMoments]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (profil?.id) prechargerMoments() }, [profil?.id])
+
+  /* ---------- Cloche des notifications ---------- */
+
+  const notifications = useNotifications(isRemote && !!profil?.couple_id)
+  // Feuille ouverte : ids des notifications non lues à l'ouverture, qui
+  // gardent leur point « nouveau » jusqu'à la fermeture.
+  const [notifsOuvertes, setNotifsOuvertes] = useState(null)
+  const ouvrirNotifications = () => {
+    setNotifsOuvertes(new Set(notifications.liste.filter((n) => !n.lue_le).map((n) => n.id)))
+    notifications.toutMarquerLu()
+  }
+  const ouvrirNotification = (n) => {
+    setNotifsOuvertes(null)
+    const auteur = new URL(n.url, window.location.origin).searchParams.get('moments')
+    if (auteur) setLienMoments(auteur)
+  }
 
   // Langue de l'app enregistrée au profil : story-notify écrit dans celle-ci.
   useEffect(() => {
@@ -616,6 +634,7 @@ export default function App() {
       pastilleProfil={capsulesAOuvrir > 0}
       onOuvrirProfil={() => setProfilOuvert(true)}
       flottante={flottante}
+      cloche={isRemote ? { nonLues: notifications.nonLues, onOuvrir: ouvrirNotifications } : null}
       {...actionsMoments}
     />
   )
@@ -901,6 +920,15 @@ export default function App() {
             onFermer={() => fileEnvoi.oublierSucces(lotAffiche.batchId)}
           />
         </Suspense>
+      )}
+
+      {notifsOuvertes && (
+        <FeuilleNotifications
+          liste={notifications.liste}
+          nouvelles={notifsOuvertes}
+          onOuvrir={ouvrirNotification}
+          onFermer={() => setNotifsOuvertes(null)}
+        />
       )}
 
       {rienOuvert && partenaireMoments && (

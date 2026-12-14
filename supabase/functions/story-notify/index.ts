@@ -6,7 +6,7 @@
 // Corps : { batchId }. Réponse : { envoyees, raison? }.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { corsHeaders, envoyerA, json } from '../_shared/push.ts'
+import { corsHeaders, enregistrerNotification, envoyerA, json } from '../_shared/push.ts'
 import { texteNotification } from '../_shared/textesMoments.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -33,12 +33,14 @@ Deno.serve(async (req) => {
     if (error) return json({ erreur: 'reservation', detail: error.message }, 500)
     if (decision?.decision !== 'envoyer') return json({ envoyees: 0, raison: decision?.decision })
 
-    const resultat = await envoyerA(admin, decision.destinataire, {
+    const charge = {
       titre: 'Nos envies',
       corps: texteNotification(decision.langue, decision.auteur_prenom, decision.n),
       url: `/?moments=${user.id}`,
       tag: `moments-${user.id}` // remplace une notification encore affichée
-    })
+    }
+    await enregistrerNotification(admin, decision.destinataire, user.id, charge)
+    const resultat = await envoyerA(admin, decision.destinataire, charge)
     return json(resultat, 'erreur' in resultat ? 500 : 200)
   } catch (err) {
     console.error('story-notify', err)

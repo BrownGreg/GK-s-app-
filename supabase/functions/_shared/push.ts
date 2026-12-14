@@ -29,6 +29,34 @@ export function vapidPret(): boolean {
 
 export type Charge = { titre: string, corps: string, url?: string, tag?: string }
 
+const tagCourt = (tag: unknown) => (typeof tag === 'string' && tag ? tag.slice(0, 64) : undefined)
+
+// Historique de la cloche. Best-effort : un échec ici (migration absente…)
+// ne doit jamais empêcher le push de partir. Même tag : la ligne précédente
+// est remplacée, comme la notification sur l'appareil. On ne garde que les
+// 60 derniers jours.
+// deno-lint-ignore no-explicit-any
+export async function enregistrerNotification(admin: any, destinataire: string, auteur: string | null, charge: Charge) {
+  try {
+    const tag = tagCourt(charge.tag)
+    if (tag) await admin.from('notifications').delete().eq('profil_id', destinataire).eq('tag', tag)
+    const { error } = await admin.from('notifications').insert({
+      profil_id: destinataire,
+      auteur_id: auteur,
+      titre: String(charge.titre).slice(0, 200),
+      corps: String(charge.corps ?? '').slice(0, 1000),
+      url: charge.url ?? '/',
+      tag
+    })
+    if (error) console.error('historique notification', error.message)
+    await admin.from('notifications').delete()
+      .eq('profil_id', destinataire)
+      .lt('cree_le', new Date(Date.now() - 60 * 24 * 3600e3).toISOString())
+  } catch (err) {
+    console.error('historique notification', err)
+  }
+}
+
 // deno-lint-ignore no-explicit-any
 export async function envoyerA(admin: any, destinataire: string, charge: Charge) {
   const { data: abonnements, error } = await admin
@@ -48,7 +76,7 @@ export async function envoyerA(admin: any, destinataire: string, charge: Charge)
           titre: charge.titre,
           corps: charge.corps,
           url: charge.url ?? '/',
-          tag: typeof charge.tag === 'string' ? charge.tag.slice(0, 64) : undefined
+          tag: tagCourt(charge.tag)
         }),
         { TTL: 60 * 60 * 24, urgency: 'high' }
       )

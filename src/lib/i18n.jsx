@@ -664,7 +664,14 @@ const TEXTES = {
     "moments.entry.viewPartner_pluriel": "Voir les moments de {name}, {n} non vus",
     "moments.entry.viewPartnerSeen": "Revoir les moments de {name}",
     "moments.entry.partnerEmpty": "{name}, aucun moment aujourd’hui",
-    "moments.error.deleteRefused": "Ce moment ne peut pas être supprimé."
+    "moments.error.deleteRefused": "Ce moment ne peut pas être supprimé.",
+    // Cloche des notifications (en-tête).
+    "notifs.cloche": "Notifications",
+    "notifs.cloche_non_lues_singulier": "Notifications, {n} non lue",
+    "notifs.cloche_non_lues_pluriel": "Notifications, {n} non lues",
+    "notifs.titre": "Notifications",
+    "notifs.vide": "Rien de neuf pour l’instant.",
+    "notifs.nouvelle": "Nouvelle"
   },
 
   en: {
@@ -1330,7 +1337,14 @@ const TEXTES = {
     "moments.entry.viewPartner_pluriel": "View {name}’s moments, {n} unseen",
     "moments.entry.viewPartnerSeen": "Watch {name}’s moments again",
     "moments.entry.partnerEmpty": "{name}, no moments today",
-    "moments.error.deleteRefused": "This moment can’t be deleted."
+    "moments.error.deleteRefused": "This moment can’t be deleted.",
+    // Notification bell (header).
+    "notifs.cloche": "Notifications",
+    "notifs.cloche_non_lues_singulier": "Notifications, {n} unread",
+    "notifs.cloche_non_lues_pluriel": "Notifications, {n} unread",
+    "notifs.titre": "Notifications",
+    "notifs.vide": "Nothing new yet.",
+    "notifs.nouvelle": "New"
   }
 }
 

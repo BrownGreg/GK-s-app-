@@ -7,13 +7,16 @@
 // abonnés) et renvoie le détail de chaque envoi — c'est ce qu'utilise le
 // bouton « Envoyer une notification test » du Profil pour diagnostiquer.
 //
+// Chaque notification (hors test) est aussi gardée dans la table
+// `notifications`, que lit la cloche de l'en-tête.
+//
 // `tag` (facultatif) : les notifications de même tag se remplacent sur
 // l'appareil au lieu de s'empiler (lot de photos, message modifié…).
 //
 // Déploiement : voir le README, section « Notifications push ».
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { corsHeaders, envoyerA, json, vapidPret } from '../_shared/push.ts'
+import { corsHeaders, enregistrerNotification, envoyerA, json, vapidPret } from '../_shared/push.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -23,10 +26,6 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    if (!vapidPret()) {
-      return json({ erreur: 'vapid_manquant', detail: 'Secrets VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY absents de la fonction.' }, 500)
-    }
-
     const authHeader = req.headers.get('Authorization') ?? ''
     const utilisateur = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: authHeader } }
@@ -36,6 +35,11 @@ Deno.serve(async (req) => {
 
     const { titre, corps, test, tag } = await req.json()
     if (!titre) return json({ erreur: 'titre_manquant' }, 400)
+    // Test : diagnostic immédiat. Sinon on continue, pour que la cloche
+    // garde la notification même si le push ne peut pas partir.
+    if (test && !vapidPret()) {
+      return json({ erreur: 'vapid_manquant', detail: 'Secrets VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY absents de la fonction.' }, 500)
+    }
 
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
 
@@ -51,7 +55,10 @@ Deno.serve(async (req) => {
       destinataire = partenaire.id
     }
 
-    const resultat = await envoyerA(admin, destinataire, { titre, corps, url: '/', tag })
+    const charge = { titre, corps, url: '/', tag }
+    // La cloche garde la trace des vraies notifications, pas des tests.
+    if (!test) await enregistrerNotification(admin, destinataire, user.id, charge)
+    const resultat = await envoyerA(admin, destinataire, charge)
     return json(resultat, 'erreur' in resultat ? 500 : 200)
   } catch (err) {
     console.error('notifier-partenaire', err)
